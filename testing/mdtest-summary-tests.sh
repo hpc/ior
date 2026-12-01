@@ -37,21 +37,34 @@ run_text_file() {
 run_json_file() {
     ranks=$1
     iterations=$2
+    shift 2
     summary="$WORK/json-$ranks-$iterations.json"
     output="$WORK/json-$ranks-$iterations.out"
     $MPIEXEC -n "$ranks" "$MDTEST_BIN" -a DUMMY -F -n 1 -i "$iterations" \
-        --summaryFormat=JSON --summaryFile="$summary" >"$output" 2>"$output.stderr"
+        --summaryFormat=JSON --summaryFile="$summary" "$@" >"$output" 2>"$output.stderr"
     "$PYTHON" "$ROOT/test-mdtest-summary.py" "$summary" "$iterations" "$ranks"
 }
 
 run_json_stdout() {
     ranks=$1
     iterations=$2
+    shift 2
     output="$WORK/json-stdout-$ranks-$iterations.json"
     log="$WORK/json-stdout-$ranks-$iterations.log"
     $MPIEXEC -n "$ranks" "$MDTEST_BIN" -a DUMMY -F -n 1 -i "$iterations" \
-        --summaryFormat=JSON >"$output" 2>"$log"
+        --summaryFormat=JSON "$@" >"$output" 2>"$log"
     "$PYTHON" "$ROOT/test-mdtest-summary.py" "$output" "$iterations" "$ranks"
+}
+
+check_process_log() {
+    awk -F, -v header="Per process result ($2):" -v ranks="$3" -v iterations="$4" '
+        /^Per process result / { active = ($0 == header); sections += active }
+        active && /^Test File creation / {
+            if (NF != ranks) bad = 1
+            rows++
+        }
+        END { exit (sections != 1 || rows != iterations || bad) }
+    ' "$1" || { echo "Incomplete $2 per-process results in $1" >&2; return 1; }
 }
 
 run_write_failure() {
@@ -86,6 +99,12 @@ run_json_file 1 1
 run_json_file 2 2
 run_json_stdout 1 1
 run_json_stdout 2 2
+
+run_json_file 2 2 --print-all-procs -P
+check_process_log "$WORK/json-2-2.out" rate 2 2
+check_process_log "$WORK/json-2-2.out" time 2 2
+run_json_stdout 2 2 --print-all-procs -Z
+check_process_log "$WORK/json-stdout-2-2.log" time 2 2
 
 if [ -c /dev/full ] && [ -w /dev/full ]; then
     for ranks in 1 2; do

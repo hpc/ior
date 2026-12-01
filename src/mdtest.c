@@ -1730,6 +1730,31 @@ static void finish_summary_json(void) {
   }
 }
 
+static void print_per_process_results(int iterations, mdtest_results_t *all_results, int print_time) {
+  int start = o.files_only && !o.dirs_only ? MDTEST_FILE_CREATE_NUM : 0;
+
+  if (!o.print_all_proc) {
+    return;
+  }
+  fprintf(out_logfile, "\nPer process result (%s):\n", print_time ? "time" : "rate");
+  for (int j = 0; j < iterations; j++) {
+    fprintf(out_logfile, "iteration: %d\n", j);
+    for (int i = start; i < MDTEST_LAST_NUM; i++) {
+      const char *access = mdtest_test_name(i);
+      if (access == NULL) {
+        continue;
+      }
+      fprintf(out_logfile, "Test %s", access);
+      for (int k = 0; k < o.size; k++) {
+        mdtest_results_t *cur = get_result_index(all_results, k, j, iterations);
+        double value = print_time ? cur->time_before_barrier[i] : cur->rate_before_barrier[i];
+        fprintf(out_logfile, "%c%e", k == 0 ? ' ' : ',', value);
+      }
+      fprintf(out_logfile, "\n");
+    }
+  }
+}
+
 static void summarize_results_rank0(int iterations,  mdtest_results_t * all_results, int print_time) {
   int start, stop;
   double min, max, mean, sd, sum, var, curr = 0;
@@ -1754,29 +1779,7 @@ static void summarize_results_rank0(int iterations,  mdtest_results_t * all_resu
       start = stop = 0;
   }
 
-  if(o.print_all_proc){
-    fprintf(out_logfile, "\nPer process result (%s):\n", print_time ? "time" : "rate");
-    for (int j = 0; j < iterations; j++) {
-      fprintf(out_logfile, "iteration: %d\n", j);
-      for (int i = start; i < MDTEST_LAST_NUM; i++) {
-        access = mdtest_test_name(i);
-        if(access == NULL){
-          continue;
-        }
-        fprintf(out_logfile, "Test %s", access);
-        for (int k=0; k < o.size; k++) {
-          mdtest_results_t * cur = get_result_index(all_results, k, j, iterations);
-          if(print_time){
-            curr = cur->time_before_barrier[i];
-          }else{
-            curr = cur->rate_before_barrier[i];
-          }
-          fprintf(out_logfile, "%c%e", (k==0 ? ' ': ','), curr);
-        }
-        fprintf(out_logfile, "\n");
-      }
-    }
-  }
+  print_per_process_results(iterations, all_results, print_time);
 
   if(print_time){
     fprintf(out_resultfile, "\nSUMMARY time (in ms/op): (of %d iterations)\n", iterations);
@@ -1998,6 +2001,12 @@ void summarize_results(int iterations, mdtest_results_t * results) {
   }
 
   if (o.summary_format == MDTEST_SUMMARY_JSON) {
+    if (o.print_rate_and_time) {
+      print_per_process_results(iterations, all_results, 0);
+      print_per_process_results(iterations, all_results, 1);
+    } else {
+      print_per_process_results(iterations, all_results, o.print_time);
+    }
     summarize_results_json(iterations, all_results);
   } else if (o.print_rate_and_time){
     summarize_results_rank0(iterations, all_results, 0);
