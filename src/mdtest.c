@@ -29,6 +29,7 @@
  *   $Author: brettkettering $
  */
 #include <limits.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1610,11 +1611,25 @@ static mdtest_summary_stats_t calculate_summary_stats(int iterations,
 }
 
 static void json_double(FILE *out, double value) {
-  if (isfinite(value)) {
-    fprintf(out, "%.17g", value);
-  } else {
-    fprintf(out, "null");
+  if (!isfinite(value)) {
+    fputs("null", out);
+    return;
   }
+  const char *radix = localeconv()->decimal_point;
+  if (strcmp(radix, ".") == 0) {
+    fprintf(out, "%.17g", value);
+    return;
+  }
+
+  /* Scientific notation places the locale's radix after the first digit. */
+  char number[64 + MB_LEN_MAX];
+  int length = snprintf(number, sizeof(number), "%.16e", value);
+  if (length < 0 || (size_t) length >= sizeof(number)) {
+    FAIL("Cannot format mdtest JSON number");
+    return;
+  }
+  int whole = number[0] == '-' ? 2 : 1;
+  fprintf(out, "%.*s.%s", whole, number, number + whole + strlen(radix));
 }
 
 static void write_summary_metric_json(FILE *out, const char *name,
@@ -1638,7 +1653,7 @@ static void write_summary_row_json(FILE *out, int iterations,
           summary_json_rows++ > 0 ? "," : "", o.size, iterations, operation);
   if (print_time) {
     fprintf(out, ",");
-    write_summary_metric_json(out, "time", "ms/op", stats);
+    write_summary_metric_json(out, "time", "s", stats);
   } else {
     fprintf(out, ",");
     write_summary_metric_json(out, "rate", "ops/sec", stats);
@@ -1655,7 +1670,7 @@ static void write_summary_row_json_both(FILE *out, int iterations,
   fprintf(out, ",");
   write_summary_metric_json(out, "rate", "ops/sec", rate_stats);
   fprintf(out, ",");
-  write_summary_metric_json(out, "time", "ms/op", time_stats);
+  write_summary_metric_json(out, "time", "s", time_stats);
   fprintf(out, "}");
 }
 

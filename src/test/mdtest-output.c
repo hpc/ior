@@ -1,5 +1,6 @@
 #include "../mdtest.h"
 
+#include <locale.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -9,6 +10,18 @@ int main(int argc, char **argv)
     int rank, failed = 0, all_failed;
     MPI_Init(&argc, &argv);
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    if (argc > 2 && strcmp(argv[1], "--comma-locale") == 0) {
+        if (setlocale(LC_NUMERIC, argv[2]) == NULL || strcmp(localeconv()->decimal_point, ",") != 0) {
+            fprintf(stderr, "Expected a decimal-comma locale\n");
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        argv[2] = argv[0];
+        mdtest_results_t *results = mdtest_run(argc - 2, argv + 2, MPI_COMM_WORLD, stdout);
+        failed = results == NULL || strcmp(localeconv()->decimal_point, ",") != 0;
+        free(results);
+        MPI_Finalize();
+        return failed;
+    }
     char *backend = argc > 1 ? argv[1] : "DUMMY";
 
     for (int call = 0; call < 3; call++) {
