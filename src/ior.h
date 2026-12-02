@@ -133,7 +133,7 @@ typedef struct
     int verbose;                     /* verbosity */
     int setTimeStampSignature;       /* set time stamp signature */
     unsigned int timeStampSignatureValue; /* value for time stamp signature */
-    int randomSeed;                  /* random seed for write/read check */
+    long long randomSeed;            /* random seed for write/read check, -1 if unset */
     unsigned int incompressibleSeed; /* random seed for incompressible file creation */
     int randomOffset;                /* access is to random offsets */
     uint64_t memoryAlign;            /* alignment of I/O buffers, 0 = page size */

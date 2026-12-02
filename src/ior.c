@@ -1623,7 +1623,8 @@ static int init_random_seed(IOR_param_t * test, int pretendRank){
             seed = time(NULL);
             test->randomSeed = seed;
     } else {
-        seed = test->randomSeed + pretendRank;
+        /* -z and -z -z seed srandom() with the low 32 bits */
+        seed = (int) ((unsigned long long) test->randomSeed + pretendRank);
     }
   }else{
     /* Shared file requires that the seed is synchronized */
@@ -1635,7 +1636,7 @@ static int init_random_seed(IOR_param_t * test, int pretendRank){
       MPI_CHECK(MPI_Bcast(& seed, 1, MPI_INT, 0, test->testComm), "cannot broadcast random seed value");
       test->randomSeed = seed;
     }else{
-      seed = test->randomSeed;
+      seed = (int) test->randomSeed;
     }
   }
   srandom(seed);
