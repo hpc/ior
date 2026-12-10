@@ -58,8 +58,6 @@
 #include "ior.h"
 #include "ior-internal.h"
 
-#define RANDALGO_GOLDEN_RATIO_PRIME        0x9e37fffffffc0001UL
-
 /************************** D E C L A R A T I O N S ***************************/
 
 extern int errno;
@@ -79,6 +77,28 @@ enum OutputFormat_t outputFormat;
 //uint64_t rand_state = 0;
 
 /***************************** F U N C T I O N S ******************************/
+
+/* SplitMix64 mixer, also used by the random offset generator. */
+static uint64_t random_packet_mix(uint64_t value)
+{
+  value = (value ^ (value >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  value = (value ^ (value >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return value ^ (value >> 31);
+}
+
+static uint64_t random_packet_seed(uint64_t item, int rand_seed, int rank)
+{
+  const uint64_t key = ((uint64_t)(uint32_t)rand_seed << 32) | (uint32_t)rank;
+  /* Mix the key before adding the full item offset, then spread nearby offsets
+   * across the generator's state space. */
+  return random_packet_mix(item + random_packet_mix(key));
+}
+
+static uint64_t random_packet_next(uint64_t *state)
+{
+  *state += UINT64_C(0x9e3779b97f4a7c15);
+  return random_packet_mix(*state);
+}
 
 /**
  * Modifies a buffer for a write.  Performance sensitive because it is called
@@ -105,15 +125,11 @@ void update_write_memory_pattern(uint64_t item, char * buf, size_t bytes, int ra
   uint64_t * buffi = (uint64_t*) buf;
 
   if (dataPacketType == DATA_RANDOM) {
-      uint64_t rand_state_local;
-      unsigned seed = rand_seed + pretendRank + item;
-      rand_state_local = rand_r(&seed);
-      for (size_t i = 0; i < size; i++) {
-          rand_state_local *= RANDALGO_GOLDEN_RATIO_PRIME;
-          rand_state_local >>= 3;
-          buffi[i] = rand_state_local;
-      }
-      return;
+    uint64_t state = random_packet_seed(item, rand_seed, pretendRank);
+    for (size_t i = 0; i < size; i++) {
+      buffi[i] = random_packet_next(&state);
+    }
+    return;
   }
 
   /* DATA_INCOMPRESSIBLE and DATA_OFFSET */
@@ -220,18 +236,15 @@ int verify_memory_pattern(uint64_t item, char * buffer, size_t bytes, int rand_s
   // the first 8 bytes are set to item number
   int k=1;
 
-  uint64_t rand_state_local;
-  unsigned seed = rand_seed + pretendRank + item;
-  rand_state_local = rand_r(&seed);
+  uint64_t random_state = dataPacketType == DATA_RANDOM
+                          ? random_packet_seed(item, rand_seed, pretendRank) : 0;
   const size_t size = bytes / 8;
   for(size_t i=0; i < size; i++){
     uint64_t exp;
 
     switch(dataPacketType){
       case(DATA_RANDOM):
-        rand_state_local *= RANDALGO_GOLDEN_RATIO_PRIME;
-        rand_state_local >>= 3;
-        exp = rand_state_local;
+        exp = random_packet_next(&random_state);
         break;
       case(DATA_INCOMPRESSIBLE):{
         unsigned seed = rand_seed + pretendRank;

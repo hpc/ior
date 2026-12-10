@@ -7,6 +7,10 @@ New minor features:
 
 Bugfixes:
 
+- Key CPU -l random packets by the full 64-bit offset, so data no longer
+  repeats every 128 MiB. Verify files written before this change with the
+  writing version, or regenerate them.
+
 Version 4.0.0
 --------------------------------------------------------------------------------
 

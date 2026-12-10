@@ -73,6 +73,9 @@ These options are to be used on the command line (e.g., ``./ior -a POSIX -b 4K``
 
 * For transfer and block sizes, the case-insensitive K, M, and G
   suffices are recognized.  I.e., '4k' or '4K' is accepted as 4096.
+* CPU ``-l random`` uses the full file offset to select each transfer's data.
+  To verify saved test files, use the IOR version that wrote them or regenerate
+  them with the version used for verification.
 
 Various options are only valid for specific modules, you can see details when running $ ./ior -h
 These options are typically prefixed with the module name, an example is: --posix.odirect
