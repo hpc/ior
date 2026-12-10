@@ -7,6 +7,9 @@ New minor features:
 
 Bugfixes:
 
+- Generate a varying CPU payload for -l incompressible. Use the same IOR
+  version to write and verify these packets, or regenerate older test files.
+
 Version 4.0.0
 --------------------------------------------------------------------------------
 

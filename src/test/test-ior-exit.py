@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that verification errors produce a nonzero process exit status."""
+"""Check IOR verification status and the incompressible packet payload."""
 
 import os
 from pathlib import Path
@@ -49,3 +49,22 @@ with tempfile.TemporaryDirectory(prefix="ior-exit-") as directory:
                                     proc.stdout))
         print("corrupt blocks=%d, reported=%d, status=%d" %
               (count, reported, proc.returncode))
+
+    transfer_size = 4096
+    packet = root / "incompressible"
+    subprocess.run(
+        [binary, "-a", "POSIX", "-w", "-W", "-k", "-l", "incompressible",
+         "-G", "123", "-b", str(2 * transfer_size), "-t", str(transfer_size),
+         "-o", str(packet)],
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        universal_newlines=True, env=env, timeout=60,
+    )
+    data = packet.read_bytes()
+    if len(data) != 2 * transfer_size:
+        raise AssertionError("expected two full incompressible transfers")
+    payload = data[8:transfer_size]
+    words = {payload[i:i + 8] for i in range(0, len(payload), 8)}
+    if len(words) < 2:
+        raise AssertionError("incompressible transfer contains one repeated payload word")
+    if payload != data[transfer_size + 8:]:
+        raise AssertionError("incompressible payload should be reused across transfers")

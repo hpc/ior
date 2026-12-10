@@ -168,15 +168,15 @@ void generate_memory_pattern(char * buf, size_t bytes, int rand_seed, int preten
   // first half of 64 bits use the rank
   const size_t size = bytes / 8;
   // the first 8 bytes of each 4k block are updated at runtime
+  unsigned incompressible_seed = (unsigned) rand_seed + pretendRank;
   for(size_t i=0; i < size; i++){
     switch(dataPacketType){
       case(DATA_RANDOM):
         // Nothing to do, will work on updates
         break;
       case(DATA_INCOMPRESSIBLE):{
-        unsigned seed = rand_seed + pretendRank;
-        uint64_t hi = ((uint64_t) rand_r(& seed) << 32);
-        uint64_t lo = (uint64_t) rand_r(& seed);
+        uint64_t hi = (uint64_t) rand_r(&incompressible_seed) << 32;
+        uint64_t lo = (uint64_t) rand_r(&incompressible_seed);
         buffi[i] = hi | lo;
         break;
       }case(DATA_OFFSET):{
@@ -221,7 +221,8 @@ int verify_memory_pattern(uint64_t item, char * buffer, size_t bytes, int rand_s
   int k=1;
 
   uint64_t rand_state_local;
-  unsigned seed = rand_seed + pretendRank + item;
+  unsigned incompressible_seed = (unsigned) rand_seed + pretendRank;
+  unsigned seed = incompressible_seed + item;
   rand_state_local = rand_r(&seed);
   const size_t size = bytes / 8;
   for(size_t i=0; i < size; i++){
@@ -234,9 +235,8 @@ int verify_memory_pattern(uint64_t item, char * buffer, size_t bytes, int rand_s
         exp = rand_state_local;
         break;
       case(DATA_INCOMPRESSIBLE):{
-        unsigned seed = rand_seed + pretendRank;
-        uint64_t hi = ((uint64_t) rand_r(& seed) << 32);
-        uint64_t lo = (uint64_t) rand_r(& seed);
+        uint64_t hi = (uint64_t) rand_r(&incompressible_seed) << 32;
+        uint64_t lo = (uint64_t) rand_r(&incompressible_seed);
         exp = hi | lo;
         break;
       }case(DATA_OFFSET):{
