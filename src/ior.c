@@ -1710,14 +1710,18 @@ IOR_offset_t *GetOffsetArrayRandom(IOR_param_t * test, int pretendRank, IOR_offs
         return (offsetArray);
 }
 
-static IOR_offset_t WriteOrReadSingle(IOR_offset_t offset, int pretendRank, IOR_offset_t transfer, int * errors, IOR_param_t * test, aiori_fd_t * fd, IOR_io_buffers* ioBuffers, int access, OpTimer* ot, double startTime){
+static IOR_offset_t WriteOrReadSingle(IOR_offset_t offset, int pretendRank, IOR_offset_t transfer,
+                                     int *errors, IOR_param_t *test, aiori_fd_t *fd,
+                                     IOR_io_buffers *ioBuffers, int access, int writeSignature,
+                                     OpTimer *ot, double startTime){
   IOR_offset_t amtXferred = 0;
 
   void *buffer = ioBuffers->buffer;
   if (access == WRITE) {
           /* fills each transfer with a unique pattern
            * containing the offset into the file */
-          update_write_memory_pattern(offset, ioBuffers->buffer, transfer, test->setTimeStampSignature, pretendRank, test->dataPacketType, test->gpuMemoryFlags);
+          update_write_memory_pattern(offset, buffer, transfer, writeSignature, pretendRank,
+                                      test->dataPacketType, test->gpuMemoryFlags);
           double start = GetTimeStamp();
           amtXferred = backend->xfer(access, fd, buffer, transfer, offset, test->backend_options);
           if(ot) OpTimerValue(ot, start - startTime, GetTimeStamp() - start);
@@ -1774,7 +1778,9 @@ static void prefillSegment(IOR_param_t *test, void * randomPrefillBuffer, int pr
       } else {
         offset += (i * test->numTasks * test->blockSize) + (pretendRank * test->blockSize);
       }
-      WriteOrReadSingle(offset, pretendRank, test->randomPrefillBlocksize, & errors, test, fd, ioBuffers, WRITE, NULL, 0);
+      /* Preserve the prefill pattern when the iteration gets an automatic signature. */
+      WriteOrReadSingle(offset, pretendRank, test->randomPrefillBlocksize, &errors, test, fd,
+                        ioBuffers, WRITE, test->setTimeStampSignature, NULL, 0);
     }
   }
   ioBuffers->buffer = oldBuffer;
@@ -1898,7 +1904,9 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
                   offset += (i * test->numTasks * test->blockSize) + (pretendRank * test->blockSize);
                 }
               }
-              dataMoved += WriteOrReadSingle(offset, pretendRank, test->transferSize, & errors, test, fd, ioBuffers, access, ot, startForStonewall);
+              dataMoved += WriteOrReadSingle(offset, pretendRank, test->transferSize, &errors,
+                                             test, fd, ioBuffers, access,
+                                             test->timeStampSignatureValue, ot, startForStonewall);
               pairCnt++;
 
               hitStonewall = ((deadlineApplies
@@ -1972,7 +1980,9 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
                     offset += (i * test->numTasks * test->blockSize) + (pretendRank * test->blockSize);
                   }
                 }
-                dataMoved += WriteOrReadSingle(offset, pretendRank, test->transferSize, & errors, test, fd, ioBuffers, access, ot, startForStonewall);
+                dataMoved += WriteOrReadSingle(offset, pretendRank, test->transferSize, &errors,
+                                               test, fd, ioBuffers, access,
+                                               test->timeStampSignatureValue, ot, startForStonewall);
                 pairCnt++;
               }
               j = 0;              

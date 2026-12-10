@@ -22,6 +22,15 @@ if "Module POSIX" not in help_text:
 
 with tempfile.TemporaryDirectory(prefix="ior-exit-") as directory:
     root = Path(directory)
+    random_run = subprocess.run(
+        [binary, "-a", "POSIX", "-w", "-r", "-R", "-l", "random", "-b", "8k",
+         "-t", "4k", "-o", str(root / "random")],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+        env=env, timeout=60,
+    )
+    if random_run.returncode != 0:
+        raise AssertionError("random packet verification without -G failed\n" + random_run.stdout)
+
     original = root / "original"
     common = ["-a", "POSIX", "-k", "-b", "257k", "-t", "1k", "-G", "123"]
     subprocess.run([binary, "-w", *common, "-o", str(original)], check=True,
