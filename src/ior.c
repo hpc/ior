@@ -1814,7 +1814,15 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
           srand(seed + pretendRank);
           srand64(((uint64_t) seed) * (pretendRank + 1));
         }else if (test->randomOffset == 3){
-          test->random_range = u_lfsr_range_init(test->fileSizeForRead / test->blockSize, pretendRank + 1);
+          /* Key the permutation with all 64 bits of the run's seed
+             (time-based unless --random-offset-seed is given), so the
+             order differs between runs, and with the task, so each task
+             gets its own order even when all tasks share the seed
+             (single shared file). */
+          init_random_seed(test, pretendRank);
+          uint64_t seed = (uint64_t) test->randomSeed;
+          test->random_range = u_perm_range_init(test->fileSizeForRead / test->blockSize,
+                                                 seed ^ (uint64_t) (pretendRank + 1) * 0x9e3779b97f4a7c15ull);
         }
 
         void * randomPrefillBuffer = NULL;
@@ -1889,7 +1897,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
               }else if (test->randomOffset == 2){
                 offset += test->transferSize;
               }else if (test->randomOffset == 3){
-                offset = u_lfsr_range_step (test->random_range) * test->blockSize;
+                offset = u_perm_range_step(test->random_range) * test->blockSize;
               }else{
                 offset = j * test->transferSize;
                 if (test->filePerProc) {
@@ -1963,7 +1971,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
                 }else if (test->randomOffset == 2){
                   offset += test->transferSize;
                 }else if (test->randomOffset == 3){
-                  offset = u_lfsr_range_step (test->random_range) * test->blockSize;
+                  offset = u_perm_range_step(test->random_range) * test->blockSize;
                 }else{
                   offset = j * test->transferSize;
                   if (test->filePerProc) {
@@ -1992,7 +2000,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
           aligned_buffer_free(randomPrefillBuffer, test->gpuMemoryFlags);
         }
         if(test->random_range){
-          u_lfsr_range_free(test->random_range);
+          u_perm_range_free(test->random_range);
           test->random_range = NULL;
         }
 
