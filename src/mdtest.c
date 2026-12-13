@@ -307,6 +307,12 @@ static void phase_end(){
   }
 }
 
+/* Creation uses the tree one stride ahead of this task. Stat, read and
+   removal each advance another stride from MK_UNI_DIR through RM_SUB_DIR. */
+static int phase_tree_rank(int phase) {
+    return (rank + (int64_t)(phase + 1) * o.nstride) % o.size;
+}
+
 /*
  * This function copies the unique directory name for a given option to
  * the "to" parameter. Some memory must be allocated to the "to" parameter.
@@ -324,6 +330,11 @@ void unique_dir_access(int opt, char *to) {
         sprintf( to, "%s/%s", o.testdir, o.unique_rm_dir );
     } else if (opt == RM_UNI_DIR) {
         sprintf( to, "%s/%s", o.testdir, o.unique_rm_uni_dir );
+    }
+    /* Descendants of a per-task root must carry the same tree number.
+       Collective creation chooses its own tree for each task. */
+    if (!o.collective_creates && o.depth > 0 && o.nstride > 0 && opt != RM_UNI_DIR) {
+        sprintf(o.base_tree_name, "mdtest_tree.%d", phase_tree_rank(opt));
     }
     VERBOSE(1,-1,"Entering unique_dir_access, set it to %s", to );
 }
@@ -2160,10 +2171,10 @@ static void mdtest_iteration(int i, int j, mdtest_results_t * summary_table){
       if (o.unique_dir_per_task) {
           VERBOSE(3,5,"i %d nstride %d", i, o.nstride);
           sprintf(o.unique_mk_dir, "mdtest_tree.%d.0",  (rank+(0*o.nstride))%i);
-          sprintf(o.unique_chdir_dir, "mdtest_tree.%d.0", (rank+(1*o.nstride))%i);
-          sprintf(o.unique_stat_dir, "mdtest_tree.%d.0", (rank+(2*o.nstride))%i);
-          sprintf(o.unique_read_dir, "mdtest_tree.%d.0", (rank+(3*o.nstride))%i);
-          sprintf(o.unique_rm_dir, "mdtest_tree.%d.0", (rank+(4*o.nstride))%i);
+          sprintf(o.unique_chdir_dir, "mdtest_tree.%d.0", phase_tree_rank(MK_UNI_DIR));
+          sprintf(o.unique_stat_dir, "mdtest_tree.%d.0", phase_tree_rank(STAT_SUB_DIR));
+          sprintf(o.unique_read_dir, "mdtest_tree.%d.0", phase_tree_rank(READ_SUB_DIR));
+          sprintf(o.unique_rm_dir, "mdtest_tree.%d.0", phase_tree_rank(RM_SUB_DIR));
           o.unique_rm_uni_dir[0] = 0;
           VERBOSE(5,5,"mk_dir %s chdir %s stat_dir %s read_dir %s rm_dir %s\n", o.unique_mk_dir, o.unique_chdir_dir, o.unique_stat_dir, o.unique_read_dir, o.unique_rm_dir);
       }
@@ -2186,9 +2197,11 @@ static void mdtest_iteration(int i, int j, mdtest_results_t * summary_table){
       }
   }
 
-  /* remove directory structure */
+  /* Tree removal and the next iteration use the task's own tree. */
   if (! o.unique_dir_per_task) {
       VERBOSE(3,-1,"main: Using o.testdir, '%s'", o.testdir );
+  } else if (!o.collective_creates && o.depth > 0 && o.nstride > 0) {
+      sprintf(o.base_tree_name, "mdtest_tree.%d", rank);
   }
 
   MPI_CHECK(MPI_Barrier(testComm), "MPI_Barrier error");

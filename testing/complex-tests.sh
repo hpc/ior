@@ -20,6 +20,9 @@ MDTEST 2 -I 20 -a DUMMY -W 1 -x stonewall-md.log -C
 MDTEST 2 -I 20 -a DUMMY -x stonewall-md.log -T -v
 MDTEST 2 -I 20 -a DUMMY -x stonewall-md.log -D -v
 
+# Each level of a per-task tree must follow the phase's stride.
+MDTEST 2 -a POSIX -u -N 1 -b 2 -z 1 -I 2 -w 16 -e 16 -X --warningAsErrors
+
 # Regression: disabling phase barriers without stonewalling is valid.
 MDTEST 2 -a DUMMY -F -B 1 -n 4
 
