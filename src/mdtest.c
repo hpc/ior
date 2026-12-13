@@ -130,7 +130,7 @@ typedef struct {
   int read_only;
   int verify_read;
   int verify_write;
-  int verification_error;
+  uint64_t verification_error;
   int remove_only;
   int rename_dirs;
   int leaf_only;
@@ -2395,6 +2395,10 @@ mdtest_results_t * mdtest_run(int argc, char **argv, MPI_Comm world_com, FILE * 
     if(o.backend->check_params){
       o.backend->check_params(o.backend_options);
     }
+    if (iterations < 1) {
+        FAIL("The number of iterations must be positive");
+        return NULL;
+    }
     if (o.backend->initialize){
       o.backend->initialize(o.backend_options);
     }
@@ -2641,8 +2645,10 @@ mdtest_results_t * mdtest_run(int argc, char **argv, MPI_Comm world_com, FILE * 
     last = o.size < last ? o.size : last;
     
     /* Run the tests */    
+    uint64_t run_errors = 0;
     for (i = first; i <= last; i += stride) {
         sleep(1);
+        o.verification_error = 0;
         
         MPI_Group testgroup;
         range.last = i - 1;
@@ -2686,19 +2692,24 @@ mdtest_results_t * mdtest_run(int argc, char **argv, MPI_Comm world_com, FILE * 
         if(o.saveRankDetailsCSV){
           StoreRankInformation(iterations, aggregated_results);
         }
-        int total_errors = 0;
-        MPI_CHECK(MPI_Reduce(& o.verification_error, & total_errors, 1, MPI_INT, MPI_SUM, 0,  testComm), "MPI_Reduce error");
-        if(rank == 0 && total_errors){
-            VERBOSE(0, -1, "\nERROR: verifying the data on read (%lld errors)! Take the performance values with care!\n", total_errors);
+        uint64_t group_errors = 0;
+        MPI_CHECK(MPI_Reduce(&o.verification_error, &group_errors, 1, MPI_UINT64_T,
+                             MPI_SUM, 0, testComm), "MPI_Reduce error");
+        if (rank == 0 && group_errors) {
+            VERBOSE(0, -1, "\nERROR: verifying the data on read (%" PRIu64 " errors)! Take the performance values with care!\n", group_errors);
+            run_errors += group_errors;
         }
-        aggregated_results->total_errors += total_errors;
 
         /* this joins the processes in the MPI_COMM_NULL check above which do not participate in the test */
         MPI_CHECK(MPI_Barrier(world_com), "MPI_Barrier(world_com) error");
 
         MPI_CHECK(MPI_Comm_free(&testComm), "MPI_Comm_free error");
     }
-    
+
+    /* Rank 0 belongs to every test group. Include ranks that sat out a test. */
+    MPI_CHECK(MPI_Bcast(&run_errors, 1, MPI_UINT64_T, 0, world_com), "MPI_Bcast error");
+    aggregated_results[0].total_errors = run_errors;
+
     MPI_CHECK(MPI_Group_free(&worldgroup), "MPI_Group_free error");
     testComm = world_com;
 

@@ -203,5 +203,10 @@ tree removal rate: 15960.060883 ops/sec
 -- finished at 11/23/2009 09:09:23 --
 .fi
 
+.SH "EXIT STATUS"
+On completion, each process returns the number of data verification errors
+across all tasks, iterations and task counts, capped at 255.
+This includes short reads reported by the read phase.
+A successful run returns zero.
 .SH "SEE ALSO"
 \fBhttp://sourceforge.net/projects/mdtest\fR
