@@ -280,6 +280,16 @@ static void prep_testdir(int j, int dir_iter){
   pos += sprintf(& o.testdir[pos], ".%d-%d", j, dir_iter);
 }
 
+/* With -u -c, each item belongs one stride beyond its creator. Task 0
+   must use the same tree as the task it represents, including subdirectories.
+   With -k the file is created separately by mknod, so keep its layout. */
+static void set_collective_tree(int task, int phase) {
+    if (o.nstride > 0 && !o.make_node) {
+        task = (task + (int64_t)(phase + 1) * o.nstride) % o.size;
+    }
+    sprintf(o.base_tree_name, "mdtest_tree.%d", task);
+}
+
 static void phase_prepare(){
   if (*o.prologue){
     VERBOSE(0,5,"calling prologue: \"%s\"", o.prologue);
@@ -313,6 +323,9 @@ static void phase_end(){
  */
 
 void unique_dir_access(int opt, char *to) {
+    if (o.collective_creates && o.depth > 0 && opt != RM_UNI_DIR) {
+        set_collective_tree(rank, opt);
+    }
     if (opt == MK_UNI_DIR) {
         MPI_CHECK(MPI_Barrier(testComm), "MPI_Barrier error");
         sprintf( to, "%s/%s", o.testdir, o.unique_chdir_dir );
@@ -793,7 +806,7 @@ void collective_create_remove(const int create, const int dirs, const int ntasks
 
         /* set the base tree name appropriately */
         if (o.unique_dir_per_task) {
-            sprintf(o.base_tree_name, "mdtest_tree.%d", i);
+            set_collective_tree(i, create ? MK_UNI_DIR : RM_SUB_DIR);
         } else {
             sprintf(o.base_tree_name, "mdtest_tree");
         }
@@ -816,9 +829,9 @@ void collective_create_remove(const int create, const int dirs, const int ntasks
         create_remove_items(0, dirs, create, 1, temp, 0, progress);
     }
 
-    /* reset all of the item names */
+    /* Restore rank 0's tree for the subsequent per-task opens. */
     if (o.unique_dir_per_task) {
-        sprintf(o.base_tree_name, "mdtest_tree.0");
+        set_collective_tree(rank, create ? MK_UNI_DIR : RM_SUB_DIR);
     } else {
         sprintf(o.base_tree_name, "mdtest_tree");
     }

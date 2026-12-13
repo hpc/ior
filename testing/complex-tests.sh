@@ -36,6 +36,8 @@ I=$((${I}+1))
 
 # Regression: rank 0 must still find its own items after collective creation.
 MDTEST 2 -a POSIX -u -c -n 2 -w 16 -e 16 -X --warningAsErrors
+# Collective creates and removes must follow the phase stride at every depth.
+MDTEST 2 -a POSIX -u -c -N 1 -b 2 -z 1 -I 2 -w 16 -e 16 -X --warningAsErrors
 
 #shared tests
 IOR 2 -a POSIX -w -z -Y -e -i1 -m -t 100k -b 200k
