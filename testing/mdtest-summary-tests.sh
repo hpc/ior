@@ -106,6 +106,12 @@ check_process_log "$WORK/json-2-2.out" time 2 2
 run_json_stdout 2 2 --print-all-procs -Z
 check_process_log "$WORK/json-stdout-2-2.log" time 2 2
 
+# Compare the summary with the same run's pre-barrier measurements.
+$MPIEXEC -n 2 "$MDTEST_BIN" -a DUMMY -F -n 1 -i 2 -P --dummy.delay-create=1000 \
+    --summaryFormat=JSON --showRankStatistics --print-all-procs \
+    >"$WORK/ranks.json" 2>"$WORK/ranks.log"
+"$PYTHON" "$ROOT/test-mdtest-summary.py" "$WORK/ranks.json" 2 2 --rank-log "$WORK/ranks.log"
+
 if [ -c /dev/full ] && [ -w /dev/full ]; then
     for ranks in 1 2; do
         run_write_failure "$ranks" text-file

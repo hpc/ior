@@ -1533,6 +1533,9 @@ typedef struct {
   double min;
   double mean;
   double stddev;
+  double rank_max;
+  double rank_min;
+  double rank_mean;
 } mdtest_summary_stats_t;
 
 static double summary_stddev(double sum_squared_deviation, int count) {
@@ -1544,11 +1547,31 @@ static mdtest_summary_stats_t calculate_summary_stats(int iterations,
                                                       int operation,
                                                       int print_time,
                                                       int tree_operation) {
-  mdtest_summary_stats_t stats = {0.0, 0.0, 0.0, 0.0};
+  mdtest_summary_stats_t stats = {0};
   double min = 1e308;
   double max = 0.0;
   double sum = 0.0;
   double variance = 0.0;
+
+  if (o.show_perrank_statistics && iterations > 0) {
+    /* Only rank 0 manages shared trees and collective tree operations. */
+    int ranks = tree_operation && (!o.unique_dir_per_task || o.collective_creates) ? 1 : o.size;
+    stats.rank_min = INFINITY;
+    stats.rank_max = -INFINITY;
+    for (int j = 0; j < iterations; j++) {
+      for (int k = 0; k < ranks; k++) {
+        const mdtest_results_t *cur = get_result_index(all_results, k, j, iterations);
+        /* Tree operations only record measurements including the barrier. */
+        double value = tree_operation
+            ? (print_time ? cur->time[operation] : cur->rate[operation])
+            : (print_time ? cur->time_before_barrier[operation] : cur->rate_before_barrier[operation]);
+        stats.rank_min = fmin(stats.rank_min, value);
+        stats.rank_max = fmax(stats.rank_max, value);
+        stats.rank_mean += value;
+      }
+    }
+    stats.rank_mean = stats.rank_mean / iterations / ranks;
+  }
 
   for (int j = 0; j < iterations; j++) {
     double iteration_value;
@@ -1643,6 +1666,15 @@ static void write_summary_metric_json(FILE *out, const char *name,
   json_double(out, stats.mean);
   fprintf(out, ",\"stddev\":");
   json_double(out, stats.stddev);
+  if (o.show_perrank_statistics) {
+    fprintf(out, ",\"per_rank\":{\"max\":");
+    json_double(out, stats.rank_max);
+    fprintf(out, ",\"min\":");
+    json_double(out, stats.rank_min);
+    fprintf(out, ",\"mean\":");
+    json_double(out, stats.rank_mean);
+    fprintf(out, "}");
+  }
   fprintf(out, "}");
 }
 

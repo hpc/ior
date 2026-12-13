@@ -150,6 +150,13 @@ JSON document; use B--summaryFileR when the summary must be separated from
 the run log. With JSON and no summary file, run logs are redirected to stderr so
 stdout remains valid JSON. JSON time statistics summarize the elapsed seconds
 for each operation phase. Rate statistics use operations per second.
+.TP
+.I "--showRankStatistics"
+Include the maximum, minimum and mean across ranks and iterations. In JSON,
+these appear under \fBper_rank\fR in each requested metric. File and directory
+operations use measurements before the phase barrier. For tree creation and
+removal, JSON uses rank 0's measurements including the final barrier, or all
+ranks' measurements when each manages its own tree (\fB-u\fR without \fB-c\fR).
 .SH EXAMPLES
 .SS "Example 1"
 .nf
