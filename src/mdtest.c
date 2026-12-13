@@ -281,10 +281,9 @@ static void prep_testdir(int j, int dir_iter){
 }
 
 /* With -u -c, each item belongs one stride beyond its creator. Task 0
-   must use the same tree as the task it represents, including subdirectories.
-   With -k the file is created separately by mknod, so keep its layout. */
+   must use the same tree as the task it represents, including subdirectories. */
 static void set_collective_tree(int task, int phase) {
-    if (o.nstride > 0 && !o.make_node) {
+    if (o.nstride > 0) {
         task = (task + (int64_t)(phase + 1) * o.nstride) % o.size;
     }
     sprintf(o.base_tree_name, "mdtest_tree.%d", task);
@@ -826,7 +825,9 @@ void collective_create_remove(const int create, const int dirs, const int ntasks
            directory names intact for unique_dir_access(). */
         VERBOSE(3,5,"collective_create_remove (create_remove_items): temp is '%s'", temp);
 
-        create_remove_items(0, dirs, create, 1, temp, 0, progress);
+        /* Reuse create_file and its per-operation timer for mknod. */
+        const int create_nodes = create && !dirs && o.make_node;
+        create_remove_items(0, dirs, create, !create_nodes, temp, 0, progress);
     }
 
     /* Restore rank 0's tree for the subsequent per-task opens. */
@@ -1194,6 +1195,10 @@ void file_test_create(const int iteration, const int ntasks, const char *path, r
             collective_create_remove(1, 0, ntasks, temp_path, progress);
         }
         MPI_CHECK(MPI_Barrier(testComm), "MPI_Barrier error");
+        if (o.make_node) {
+            /* Task 0 has already created the files. There is no write phase. */
+            continue;
+        }
     }
       
     /* create files */
@@ -1848,6 +1853,15 @@ void md_validate_tests_rank0() {
     /* check for using mknod */
     if (o.write_bytes > 0 && o.make_node) {
         FAIL("-k not compatible with -w");
+    }
+    if (o.make_node && o.files_only && o.create_only) {
+        if (!o.backend->mknod) {
+            FAIL("-k requires a backend that supports mknod");
+        }
+        /* Stonewalling compares independent per-task create counts. */
+        if (o.collective_creates && o.stone_wall_timer_seconds) {
+            FAIL("-c -k not compatible with -W when creating files");
+        }
     }
 
     if(o.verify_read && ! o.read_only)
