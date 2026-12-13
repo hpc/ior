@@ -34,6 +34,9 @@ else
 fi
 I=$((${I}+1))
 
+# Regression: rank 0 must still find its own items after collective creation.
+MDTEST 2 -a POSIX -u -c -n 2 -w 16 -e 16 -X --warningAsErrors
+
 #shared tests
 IOR 2 -a POSIX -w -z -Y -e -i1 -m -t 100k -b 200k
 IOR 2 -a POSIX -w -k -e -i1 -m -t 100k -b 200k

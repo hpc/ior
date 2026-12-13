@@ -809,22 +809,8 @@ void collective_create_remove(const int create, const int dirs, const int ntasks
             sprintf(o.read_name, "mdtest.%d.", (i+(2*o.nstride))%ntasks);
             sprintf(o.rm_name, "mdtest.%d.", (i+(3*o.nstride))%ntasks);
         }
-        if (o.unique_dir_per_task) {
-            VERBOSE(3,5,"i %d nstride %d ntasks %d", i, o.nstride, ntasks);
-            sprintf(o.unique_mk_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                    (i+(0*o.nstride))%ntasks);
-            sprintf(o.unique_chdir_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                    (i+(1*o.nstride))%ntasks);
-            sprintf(o.unique_stat_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                    (i+(2*o.nstride))%ntasks);
-            sprintf(o.unique_read_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                    (i+(3*o.nstride))%ntasks);
-            sprintf(o.unique_rm_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                    (i+(4*o.nstride))%ntasks);
-            sprintf(o.unique_rm_uni_dir, "%s", o.testdir);
-        }
-
-        /* Now that everything is set up as it should be, do the create or remove */
+        /* temp already contains the full path. Leave the caller's relative
+           directory names intact for unique_dir_access(). */
         VERBOSE(3,5,"collective_create_remove (create_remove_items): temp is '%s'", temp);
 
         create_remove_items(0, dirs, create, 1, temp, 0, progress);
@@ -841,19 +827,6 @@ void collective_create_remove(const int create, const int dirs, const int ntasks
         sprintf(o.stat_name, "mdtest.%d.", (0+(1*o.nstride))%ntasks);
         sprintf(o.read_name, "mdtest.%d.", (0+(2*o.nstride))%ntasks);
         sprintf(o.rm_name, "mdtest.%d.", (0+(3*o.nstride))%ntasks);
-    }
-    if (o.unique_dir_per_task) {
-        sprintf(o.unique_mk_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                (0+(0*o.nstride))%ntasks);
-        sprintf(o.unique_chdir_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                (0+(1*o.nstride))%ntasks);
-        sprintf(o.unique_stat_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                (0+(2*o.nstride))%ntasks);
-        sprintf(o.unique_read_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                (0+(3*o.nstride))%ntasks);
-        sprintf(o.unique_rm_dir, "%s/mdtest_tree.%d.0", o.testdir,
-                (0+(4*o.nstride))%ntasks);
-        sprintf(o.unique_rm_uni_dir, "%s", o.testdir);
     }
 }
 
