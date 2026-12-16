@@ -246,6 +246,59 @@ run_ior "random-offset range read/verify" 1 \
   --random-permutation=feistel --random-offset-seed=7 \
   -o smoke-random
 
+run_ior "multiple repetitions write/read/verify" "$RANKS" \
+  "${COMMON[@]}" -F -w -r -W -R -k -i 2 \
+  -b 8k -t 4k -s 2 -G 123 -o smoke-repeat
+
+run_ior "fsync-per-phase write/read/verify" "$RANKS" \
+  "${COMMON[@]}" -F -w -r -W -R -k -e \
+  -b 8k -t 4k -s 2 -G 123 -o smoke-fsync
+
+run_ior "reordered-read write" "$RANKS" \
+  "${COMMON[@]}" -F -w -k \
+  -b 8k -t 4k -s 4 -G 123 -o smoke-reorder
+run_ior "reordered-read verify" "$RANKS" \
+  "${COMMON[@]}" -F -C -r -R -k \
+  -b 8k -t 4k -s 4 -G 123 -o smoke-reorder
+
+run_ior "multipart 3-part upload/read/verify" "$RANKS" \
+  "${COMMON[@]}" -F -w -r -W -R -k \
+  --S3-curl.part-size=5m \
+  -b 12m -t 1m -s 1 -G 123 -o smoke-multipart3
+
+echo "== Running: reject invalid part size"
+set +e
+"${MPI_CMD[@]}" -n 1 "$IOR_BIN" "${COMMON[@]}" --S3-curl.part-size=1m \
+  -F -w -k -b 8k -t 4k -s 1 -G 123 -o smoke-badpart \
+  >"$WORKDIR/bad-part-size.log" 2>&1
+badpart_rc=$?
+set -e
+if [[ $badpart_rc -eq 0 ]] || ! grep -q "part size must be between" "$WORKDIR/bad-part-size.log"; then
+  echo "FAIL: invalid part size was not rejected" >&2
+  tail -100 "$WORKDIR/bad-part-size.log" >&2 || true
+  exit 1
+fi
+echo "PASS: invalid part size rejected"
+
+echo "== Running: missing credentials diagnosed"
+set +e
+env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+  "${MPI_CMD[@]}" -n 1 "$IOR_BIN" \
+  -a S3-curl \
+  "--S3-curl.host=http://127.0.0.1:${PORT}" \
+  --S3-curl.use-ssl=0 --S3-curl.verify-ssl=0 \
+  "--S3-curl.bucket=${BUCKET}" \
+  -F -w -k -b 8k -t 4k -s 1 -G 123 -o smoke-nocreds \
+  >"$WORKDIR/no-credentials.log" 2>&1
+nocreds_rc=$?
+set -e
+if [[ $nocreds_rc -eq 0 ]] || ! grep -q "access key not specified" "$WORKDIR/no-credentials.log"; then
+  echo "FAIL: missing credentials were not diagnosed" >&2
+  tail -100 "$WORKDIR/no-credentials.log" >&2 || true
+  exit 1
+fi
+echo "PASS: missing credentials diagnosed"
+
 echo "== Running: environment-variable credential fallback"
 if ! env \
   AWS_ACCESS_KEY_ID="$ACCESS" \

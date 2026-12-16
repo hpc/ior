@@ -72,8 +72,9 @@ For a local S3-compatible endpoint (for example MinIO) use
 
 `testing/test-s3-curl-minio.sh` starts a temporary MinIO server, creates a
 bucket with a signed request, and runs write/read/verify, multipart upload,
-random-offset range read, environment-credential, and shared-write rejection
-tests. Set `IOR_BIN` and `MINIO_BIN` if they are not in the default locations:
+random-offset range read, repeated-run, fsync, reordered-read, environment
+credential, option-validation, and shared-write rejection tests. Set
+`IOR_BIN` and `MINIO_BIN` if they are not in the default locations:
 
 ```sh
 IOR_BIN=./src/ior MINIO_BIN=/path/to/minio ./testing/test-s3-curl-minio.sh
