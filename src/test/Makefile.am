@@ -12,6 +12,10 @@ check_PROGRAMS = testlib testexample testrand testsummary testmdtestoutput testd
 testexample_SOURCES  = example.c
 testlib_SOURCES  = lib.c
 testrand_SOURCES = rand.c
+
+dist_check_SCRIPTS = test-mdtest-exit.py
+TESTS += $(dist_check_SCRIPTS)
+
 testsummary_SOURCES = summary.c
 testmdtestoutput_SOURCES = mdtest-output.c
 testdirectivevalues_SOURCES = directive-values.c
