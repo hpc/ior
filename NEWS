@@ -7,6 +7,8 @@ New minor features:
 
 Bugfixes:
 
+- Generate a varying CPU payload for -l incompressible. Use the same IOR
+  version to write and verify these packets, or regenerate older test files.
 - Key CPU -l random packets by the full 64-bit offset, so data no longer
   repeats every 128 MiB. Verify files written before this change with the
   writing version, or regenerate them.

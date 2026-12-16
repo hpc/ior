@@ -116,6 +116,7 @@ typedef struct
     IOR_offset_t expectedAggFileSize; /* calculated aggregate file size */
     IOR_offset_t fileSizeForRead;
     IOR_offset_t randomPrefillBlocksize;   /* prefill option for random IO, the amount of data used for prefill */
+    IOR_offset_t blockDataSize;      /* data at the start of each block for -z -z -z -C of a shared file */
 
     char * savePerOpDataCSV;            /* save details about each I/O operation into this file */
     char * saveRankDetailsCSV;       /* save the details about the performance to a file */
@@ -133,7 +134,7 @@ typedef struct
     int verbose;                     /* verbosity */
     int setTimeStampSignature;       /* set time stamp signature */
     unsigned int timeStampSignatureValue; /* value for time stamp signature */
-    int randomSeed;                  /* random seed for write/read check */
+    long long randomSeed;            /* random seed for write/read check, -1 if unset */
     unsigned int incompressibleSeed; /* random seed for incompressible file creation */
     int randomOffset;                /* access is to random offsets */
     uint64_t memoryAlign;            /* alignment of I/O buffers, 0 = page size */

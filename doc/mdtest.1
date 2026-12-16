@@ -139,6 +139,24 @@ timing. Note that it causes all IO to be flushed from the nodes.
 .TP
 .I "-z" tree_depth
 The depth of the hierarchical directory tree [default: 0].
+.TP
+.I "--summaryFile" filename
+Write the result summary to the named file. The normal run log remains on
+stdout/stderr. When omitted, the summary is written to the normal output stream.
+.TP
+.I "--summaryFormat" format
+Choose \fBdefault\fR or \fBJSON\fR. JSON output is a single document.
+Use \fB--summaryFile\fR when the summary must be separated from
+the run log. With JSON and no summary file, run logs are redirected to stderr so
+stdout remains valid JSON. JSON time statistics summarize the elapsed seconds
+for each operation phase. Rate statistics use operations per second.
+.TP
+.I "--showRankStatistics"
+Include the maximum, minimum and mean across ranks and iterations. In JSON,
+these appear under \fBper_rank\fR in each requested metric. File and directory
+operations use measurements before the phase barrier. For tree creation and
+removal, JSON uses rank 0's measurements including the final barrier, or all
+ranks' measurements when each manages its own tree (\fB-u\fR without \fB-c\fR).
 .SH EXAMPLES
 .SS "Example 1"
 .nf
