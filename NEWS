@@ -1,13 +1,27 @@
-Version 4.1.0+dev
+Version 4.1.0
 --------------------------------------------------------------------------------
 
 New major features:
 
 New minor features:
 
-- Add --random-permutation to select the block permutation for -z -z -z:
-  feistel (default, keyed Feistel with SipHash-2-4), lfsr (original LFSR),
-  or keyed (keyed bit-mixer).
+- Add selectable random block permutations for -z -z -z: keyed Feistel with
+  SipHash-2-4 (default), keyed bit-mixer, and the original LFSR; add
+  --random-permutation and 64-bit --random-offset-seed (#589, #590, #592, #600).
+- Add random permutation correctness, performance, spacing, repetition, and
+  statistical randomness test suite in test/random.
+- Add TaskToProcessor mapping output at VERBOSE_2 (#534, #599).
+- Add JSON summary output and summaryFile to mdtest (#564).
+- Add per-rank and per-operation CSV diagnostics improvements (#571).
+- Support explicit installation prefixes for optional HDF5, NCMPI, and AIO
+  backends (#580).
+- Support non-aligned and sub-eight-byte transfer sizes (#572).
+- Add --memoryAlign for huge-page-backed I/O buffers (#543).
+- Add HIP hipFile GPU Direct Storage backend (#540) and GPU runtime
+  abstraction (#539).
+- Add libnfs backend (#511) and FINCHFS support (#469).
+- Add random read and permutation modes and task-reordering improvements for
+  -z/-Z (#500, #502, #536, #537, #545).
 
 Bugfixes:
 
@@ -16,6 +30,31 @@ Bugfixes:
 - Key CPU -l random packets by the full 64-bit offset, so data no longer
   repeats every 128 MiB. Verify files written before this change with the
   writing version, or regenerate them.
+- Preserve the iteration signature and PRNG state across random packet writes
+  (#593, #594).
+- Preserve complete directive values, escape JSON strings, and fix directive
+  callbacks (#576, #584).
+- Preserve test parameters across script RUN boundaries and report script
+  open errors (#565, #577).
+- Fix mdtest verification error reporting and exit status, per-task shifted
+  paths, and collective mknod file creation (#596, #597, #598).
+- Fix mdtest read-only read phase and summary statistics (#557, #550, #563).
+- Fix HDF5 dataset memory dimensions and native HDF5 1.12 file deletion
+  (#570, #588).
+- Fix MMAP POSIX option handling and per-file sizes (#573, #574), and
+  document MMAP backend options (#585).
+- Synchronize shared MPI-IO truncation before writes (#581).
+- Allow -z -z -z with -C for single shared files and add blockDataSize
+  support (#582).
+- Fix data packet type labels in summary output (#583).
+- Reject non-positive AIO granularity and fix AIO shared buffer races
+  (#533, #579).
+- Fix coalesced MPI-IO transfers and stonewall deadline handling (#556, #561).
+- Fix DFS finalization, MPIIO directory access, and HDF5 backend issues
+  (#522, #575).
+- Fix GPU cuFile/HIP error handling and build issues (#544, #546).
+- Fix misc build, configuration, output, and libnfs issues (#509, #515, #516,
+  #517, #518, #519, #523, #525, #527, #529, #531, #554).
 
 Version 4.0.0
 --------------------------------------------------------------------------------
