@@ -161,8 +161,6 @@ static void mdw_wait(double runtime){
   double waittime = runtime * o.relative_waiting_factor;
   //printf("waittime: %e\n", waittime);
   if(waittime < 0.01){
-    double start;
-    start = GetTimeStamp();
     double cur = GetTimeStamp();
     double end = cur + waittime;
     while (cur < end){
@@ -268,7 +266,7 @@ static void print_p_stat(char * buff, const char * name, phase_stat_t * p, doubl
       ioops_per_iter = 2;
     }
 
-    double rate;
+    double rate = 0;
 
     switch(name[0]){
       case('b'):
@@ -544,7 +542,7 @@ static void end_phase(const char * name, phase_stat_t * p){
 void run_precreate(phase_stat_t * s, int current_index){
   char dset[MAX_PATHLEN];
   char obj_name[MAX_PATHLEN];
-  int ret;
+  int ret = 0;
 
   for(int i=0; i < o.dset_count; i++){
     def_dset_name(dset, o.rank, i);
@@ -591,7 +589,7 @@ void run_precreate(phase_stat_t * s, int current_index){
       add_timed_result(op_timer, s->phase_start_timer, s->time_create, pos, & s->max_op_time, & op_time);
 
       if (o.verbosity >= 2){
-        oprintf("%d: write %s:%s (%d) pretend: %d\n", o.rank, dset, obj_name, ret, o.rank);
+        oprintf("%d: write %s:%s pretend: %d\n", o.rank, dset, obj_name, o.rank);
       }
     }
   }
@@ -889,9 +887,6 @@ static void store_position(int position){
 }
 
 mdworkbench_results_t* md_workbench_run(int argc, char ** argv, MPI_Comm world_com, FILE * out_logfile_local){
-  int ret;
-  int printhelp = 0;
-  char * limit_memory_P = NULL;
   init_options();
   init_clock(world_com);
 
@@ -914,7 +909,7 @@ mdworkbench_results_t* md_workbench_run(int argc, char ** argv, MPI_Comm world_c
   o.hints.filePerProc = 1;
   
   options_all_t * global_options = airoi_create_all_module_options(options);
-  int parsed = option_parse(argc, argv, global_options);
+  option_parse(argc, argv, global_options);
   o.backend = aiori_select(o.interface);
   if (o.backend == NULL){
       ERR("Unrecognized I/O API");

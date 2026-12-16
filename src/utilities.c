@@ -198,8 +198,9 @@ void generate_memory_pattern(char * buf, size_t bytes, int rand_seed, int preten
         buffi[i] = hi | lo;
         break;
       }case(DATA_OFFSET):{
+        /* DATA_OFFSET intentionally uses the DATA_TIMESTAMP pattern */
       }case(DATA_TIMESTAMP):{
-        buffi[i] = ((uint64_t) pretendRank) << 32 | rand_seed + i;
+        buffi[i] = (((uint64_t) pretendRank) << 32) | (rand_seed + i);
         break;
       }
     }
@@ -245,7 +246,7 @@ int verify_memory_pattern(uint64_t item, char * buffer, size_t bytes, int rand_s
   unsigned incompressible_seed = (unsigned) rand_seed + pretendRank;
   const size_t size = bytes / 8;
   for(size_t i=0; i < size; i++){
-    uint64_t exp;
+    uint64_t exp = 0;
 
     switch(dataPacketType){
       case(DATA_RANDOM):
@@ -257,10 +258,14 @@ int verify_memory_pattern(uint64_t item, char * buffer, size_t bytes, int rand_s
         exp = hi | lo;
         break;
       }case(DATA_OFFSET):{
+        /* DATA_OFFSET intentionally uses the DATA_TIMESTAMP pattern */
       }case(DATA_TIMESTAMP):{
-        exp = ((uint64_t) pretendRank) << 32 | rand_seed + i;
+        exp = (((uint64_t) pretendRank) << 32) | (rand_seed + i);
         break;
       }
+      default:
+        exp = 0;
+        break;
     }
     if(i % 512 == 0 && (dataPacketType != DATA_TIMESTAMP) && dataPacketType != DATA_RANDOM){
       exp = ((uint32_t) item * k) | ((uint64_t) pretendRank) << 32;
@@ -1003,31 +1008,6 @@ double GetTimeStamp(void)
  * Determine any spread (range) between node times.
  * Obsolete
  */
-static double TimeDeviation(MPI_Comm com)
-{
-        double timestamp;
-        double min = 0;
-        double max = 0;
-        double roottimestamp;
-
-        MPI_CHECK(MPI_Barrier(com), "barrier error");
-        timestamp = GetTimeStamp();
-        MPI_CHECK(MPI_Reduce(&timestamp, &min, 1, MPI_DOUBLE,
-                             MPI_MIN, 0, com),
-                  "cannot reduce tasks' times");
-        MPI_CHECK(MPI_Reduce(&timestamp, &max, 1, MPI_DOUBLE,
-                             MPI_MAX, 0, com),
-                  "cannot reduce tasks' times");
-
-        /* delta between individual nodes' time and root node's time */
-        roottimestamp = timestamp;
-        MPI_CHECK(MPI_Bcast(&roottimestamp, 1, MPI_DOUBLE, 0, com),
-                  "cannot broadcast root's time");
-        // wall_clock_delta = timestamp - roottimestamp;
-
-        return max - min;
-}
-
 void init_clock(MPI_Comm com){
 
 }
@@ -1060,11 +1040,10 @@ int64_t ReadStoneWallingIterations(char * const filename, MPI_Comm com){
       return data;
     }
     int ret = fscanf(out, "%lld", & data);
-    if (ret != 1){
-      fclose(out);
-      return -1;
-    }
     fclose(out);
+    if (ret != 1){
+      data = -1;
+    }
     MPI_Bcast( & data, 1, MPI_LONG_LONG_INT, 0, com);
     return data;
   }

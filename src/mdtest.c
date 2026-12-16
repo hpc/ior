@@ -697,7 +697,7 @@ void mdtest_read(int random, int dirs, const long dir_iter, char *path, rank_pro
     aiori_fd_t *aiori_fh;
 
     VERBOSE(1,-1,"Entering mdtest_read on %s", path );
-    char *read_buffer;
+    char *read_buffer = NULL;
 
     /* allocate read buffer */
     if (o.read_bytes > 0) {
@@ -786,6 +786,7 @@ void mdtest_read(int random, int dirs, const long dir_iter, char *path, rank_pro
             if (o.read_bytes != (size_t) o.backend->xfer(READ, aiori_fh, (IOR_size_t *) read_buffer, o.read_bytes, 0, o.backend_options)) {
                 WARNF("unable to read file %s", item);
                 o.verification_error += 1;
+                o.backend->close(aiori_fh, o.backend_options);
                 continue;
             }     
             int pretend_rank = (2 * o.nstride + rank) % o.size;
@@ -1155,7 +1156,7 @@ int updateStoneWallIterations(int iteration, uint64_t items_done, double tstart,
   o.summary_table[iteration].stonewall_item_sum[MDTEST_FILE_CREATE_NUM] = sum_accessed;
   o.summary_table[iteration].stonewall_item_min[MDTEST_FILE_CREATE_NUM] = min_accessed * o.size;
 
-  if(o.items != (sum_accessed / o.size)){
+  if(o.items != (uint64_t) (sum_accessed / (long long) o.size)){
     VERBOSE(0,-1, "Continue stonewall hit min: %lld max: %lld avg: %.1f \n", min_accessed, max_iter, ((double) sum_accessed) / o.size);
     hit = 1;
   }
@@ -2728,7 +2729,7 @@ mdtest_results_t * mdtest_run(int argc, char **argv, MPI_Comm world_com, FILE * 
     numTasksOnNode0 = GetNumTasksOnNode0(testComm);
 
     char cmd_buffer[4096];
-    strncpy(cmd_buffer, argv[0], 4096);
+    snprintf(cmd_buffer, sizeof(cmd_buffer), "%s", argv[0]);
     for (i = 1; i < argc; i++) {
         snprintf(&cmd_buffer[strlen(cmd_buffer)], 4096-strlen(cmd_buffer), " '%s'", argv[i]);
     }

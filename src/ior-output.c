@@ -443,7 +443,7 @@ void ShowTestEnd(IOR_test_t *tptr){
  */
 void ShowTaskToProcessor(IOR_param_t *params)
 {
-        char processor[MAX_STR];
+        char processor[MAX_STR] = {0};
         int processorLen = MAX_STR;
         char task[MAX_STR];
 
@@ -451,8 +451,9 @@ void ShowTaskToProcessor(IOR_param_t *params)
                                          "cannot get processor name");
 
         if (rank > 0) {
-                /* send our processor assignment to rank 0 */
-                MPI_CHECK(MPI_Send(processor, processorLen, MPI_CHAR, 0, 1,
+                /* send our processor assignment including the NUL terminator */
+                int sendLen = (int) strlen(processor) + 1;
+                MPI_CHECK(MPI_Send(processor, sendLen, MPI_CHAR, 0, 1,
                                    params->testComm), "send error");
         }
 
@@ -467,6 +468,7 @@ void ShowTaskToProcessor(IOR_param_t *params)
                 {
                         MPI_CHECK(MPI_Recv(processor, MAX_STR, MPI_CHAR, i, 1,
                                            params->testComm, MPI_STATUS_IGNORE), "recv error");
+                        processor[MAX_STR - 1] = '\0';
                         sprintf(task, "%d", i);
                         PrintKeyVal(task, processor);
                 }
