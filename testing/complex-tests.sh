@@ -34,6 +34,23 @@ else
 fi
 I=$((${I}+1))
 
+# Regression: rank 0 must still find its own items after collective creation.
+MDTEST 2 -a POSIX -u -c -n 2 -w 16 -e 16 -X --warningAsErrors
+# Collective creates and removes must follow the phase stride at every depth.
+MDTEST 2 -a POSIX -u -c -N 1 -b 2 -z 1 -I 2 -w 16 -e 16 -X --warningAsErrors
+
+# With -k, task 0 must create each file once, without a preceding touch.
+MDTEST 2 -a POSIX -F -c -k -n 2 -C -T -r --warningAsErrors
+MDTEST 2 -a POSIX -F -u -c -k -N 1 -b 2 -z 1 -I 2 -C -T -r --warningAsErrors
+
+# Collective mknod has no per-task create phase to stonewall.
+WHAT="${IOR_MPIRUN} 2 ${IOR_BIN_DIR}/mdtest -a POSIX -F -u -c -k -N 1 -n 2 -C -W 60 -d ${IOR_TMP}/mdest-limit ${MDTEST_EXTRA}"
+if $WHAT >"${IOR_OUT}/test_out.$I" 2>&1 || ! grep -Fq -- '-c -k not compatible with -W' "${IOR_OUT}/test_out.$I"; then
+  echo "ERR  expected collective mknod with stonewalling to be rejected: $WHAT"
+  ERRORS=$(($ERRORS + 1))
+fi
+I=$((${I}+1))
+
 #shared tests
 IOR 2 -a POSIX -w -z -Y -e -i1 -m -t 100k -b 200k
 IOR 2 -a POSIX -w -k -e -i1 -m -t 100k -b 200k

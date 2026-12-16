@@ -60,6 +60,13 @@ The number of iterations the test will run
 .I "-I" items_per_directory
 The number of items per directory in the tree [default: 0].
 .TP
+.I "-k"
+Use mknod to create empty files on a backend that supports it.
+This option cannot be combined with writes (\fB-w\fR).
+With \fB-c\fR, task 0 creates each file once on behalf of its owner.
+There is no per-task file creation phase to time, so \fB-W\fR is
+incompatible with \fB-c -k\fR when creating files.
+.TP
 .I "-l" last
 The last number of tasks on which the test will run
 [default: 0].
