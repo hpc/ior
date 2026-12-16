@@ -159,7 +159,9 @@ void init_options(){
 
 static void mdw_wait(double runtime){
   double waittime = runtime * o.relative_waiting_factor;
-  //printf("waittime: %e\n", waittime);
+  if (waittime <= 0){
+    return;
+  }
   if(waittime < 0.01){
     double cur = GetTimeStamp();
     double end = cur + waittime;
@@ -168,20 +170,36 @@ static void mdw_wait(double runtime){
     }
   }else{
     struct timespec w;
-    w.tv_sec = (time_t) (waittime);
-    w.tv_nsec = (long) ((waittime - w.tv_sec) * 1000 * 1000 * 1000);
+    w.tv_sec = (time_t) waittime;
+    double frac = waittime - (double) w.tv_sec;
+    w.tv_nsec = (long) (frac * 1000 * 1000 * 1000);
+    if (w.tv_nsec < 0){
+      w.tv_nsec = 0;
+    } else if (w.tv_nsec >= 1000000000L){
+      w.tv_nsec = 999999999L;
+    }
     nanosleep(& w, NULL);
   }
+}
+
+static time_result_t * alloc_timers(size_t repeats){
+  if (repeats == 0){
+    return NULL;
+  }
+  time_result_t * timers = calloc(repeats, sizeof(time_result_t));
+  if (timers == NULL){
+    FAIL("Cannot allocate timer array for %zu events", repeats);
+  }
+  return timers;
 }
 
 static void init_stats(phase_stat_t * p, size_t repeats){
   memset(p, 0, sizeof(phase_stat_t));
   p->repeats = repeats;
-  size_t timer_size = repeats * sizeof(time_result_t);
-  p->time_create = (time_result_t *) malloc(timer_size);
-  p->time_read = (time_result_t *) malloc(timer_size);
-  p->time_stat = (time_result_t *) malloc(timer_size);
-  p->time_delete = (time_result_t *) malloc(timer_size);
+  p->time_create = alloc_timers(repeats);
+  p->time_read = alloc_timers(repeats);
+  p->time_stat = alloc_timers(repeats);
+  p->time_delete = alloc_timers(repeats);
 }
 
 static float add_timed_result(double start, double phase_start_timer, time_result_t * results, size_t pos, double * max_time, double * out_op_time){
@@ -205,26 +223,37 @@ static int sum_err(phase_stat_t * p){
 }
 
 static double statistics_mean(int count, double * arr){
+  if (count <= 0){
+    return 0;
+  }
   double sum = 0;
-  for(int i=0; i < o.size; i++){
+  for(int i=0; i < count; i++){
     sum += arr[i];
   }
-  return sum / o.size;
+  return sum / count;
 }
 
 static double statistics_std_dev(int count, double * arr){
+  if (count <= 1){
+    return 0;
+  }
   double mean = statistics_mean(count, arr);
   double sum = 0;
-  for(int i=0; i < o.size; i++){
+  for(int i=0; i < count; i++){
     sum += (mean - arr[i])*(mean - arr[i]);
   }
-  return sqrt(sum / (o.size-1));
+  return sqrt(sum / (count-1));
 }
 
 static void statistics_minmax(int count, double * arr, double * out_min, double * out_max){
+  if (count <= 0){
+    *out_min = 0;
+    *out_max = 0;
+    return;
+  }
   double min = 1e308;
   double max = 0;
-  for(int i=0; i < o.size; i++){
+  for(int i=0; i < count; i++){
     min = (arr[i] < min) ? arr[i] : min;
     max = (arr[i] > max) ? arr[i] : max;
   }
@@ -233,7 +262,9 @@ static void statistics_minmax(int count, double * arr, double * out_min, double 
 }
 
 static void print_p_stat(char * buff, const char * name, phase_stat_t * p, double t, int print_global){
-  const double tp = (double)(p->obj_create.suc + p->obj_read.suc) * o.file_size / t / 1024 / 1024;
+  const double tp = t > 0
+      ? (double)(p->obj_create.suc + p->obj_read.suc) * o.file_size / t / 1024 / 1024
+      : 0;
 
   const int errs = sum_err(p);
   double r_min = 0;
@@ -259,7 +290,8 @@ static void print_p_stat(char * buff, const char * name, phase_stat_t * p, doubl
     // single line
     pos += sprintf(buff, "%s process max:%.2fs ", name, t);
     if(print_global){
-      pos += sprintf(buff + pos, "min:%.2fs mean: %.2fs balance:%.1f stddev:%.1f ", r_min, r_mean, r_min/r_max * 100.0, r_std);
+      double balance = r_max > 0 ? r_min/r_max * 100.0 : 0.0;
+      pos += sprintf(buff + pos, "min:%.2fs mean: %.2fs balance:%.1f stddev:%.1f ", r_min, r_mean, balance, r_std);
     }
     int ioops_per_iter = 4;
     if(o.read_only){
@@ -397,6 +429,10 @@ static void compute_histogram(const char * name, time_result_t * times, time_sta
     }
     fclose(f);
   }
+  if (repeats == 0){
+    memset(stats, 0, sizeof(*stats));
+    return;
+  }
   // now sort the times and pick the quantiles
   qsort(times, repeats, sizeof(time_result_t), (int (*)(const void *, const void *)) compare_floats);
   stats->min = times[0].runtime;
@@ -506,21 +542,15 @@ static void end_phase(const char * name, phase_stat_t * p){
     }
   }
 
-  if(g_stat.t_all){
-    free(g_stat.t_all);
-  }
-  if(p->time_create){
-    free(p->time_create);
-    free(p->time_read);
-    free(p->time_stat);
-    free(p->time_delete);
-  }
-  if(g_stat.time_create){
-    free(g_stat.time_create);
-    free(g_stat.time_read);
-    free(g_stat.time_stat);
-    free(g_stat.time_delete);
-  }
+  free(g_stat.t_all);
+  free(p->time_create);
+  free(p->time_read);
+  free(p->time_stat);
+  free(p->time_delete);
+  free(g_stat.time_create);
+  free(g_stat.time_read);
+  free(g_stat.time_stat);
+  free(g_stat.time_delete);
 
   // copy the result back for the API
   mdworkbench_result_t * res = & o.results->result[o.results->count];
@@ -593,6 +623,7 @@ void run_precreate(phase_stat_t * s, int current_index){
       }
     }
   }
+  s->repeats = pos + 1;
   aligned_buffer_free(buf, o.gpuMemoryFlags);
 }
 
@@ -608,6 +639,7 @@ void run_benchmark(phase_stat_t * s, int * current_index_p){
   int total_num = o.num;
   int armed_stone_wall = (o.stonewall_timer > 0);
   int f;
+  int iterations_done = 0;
   double phase_allreduce_time = 0;
   aiori_fd_t * aiori_fh;
 
@@ -722,16 +754,17 @@ void run_benchmark(phase_stat_t * s, int * current_index_p){
       }
 
       if (o.verbosity >= 2){
-        oprintf("%d: write %s (%d) pretend: %d\n", o.rank, obj_name, ret, writeRank);
+        oprintf("%d: write %s pretend: %d\n", o.rank, obj_name, writeRank);
       }
     } // end loop
+    iterations_done++;
 
     if(armed_stone_wall && bench_runtime >= o.stonewall_timer){
       if(o.verbosity){
         oprintf("%d: stonewall runtime %fs (%ds)\n", o.rank, bench_runtime, o.stonewall_timer);
       }
       if(! o.stonewall_timer_wear_out){
-        s->stonewall_iterations = f;
+        s->stonewall_iterations = iterations_done;
         break;
       }
       armed_stone_wall = 0;
@@ -765,7 +798,7 @@ void run_benchmark(phase_stat_t * s, int * current_index_p){
   }
 
   if(! o.read_only) {
-    *current_index_p += f;
+    *current_index_p += iterations_done;
   }
   s->repeats = pos + 1;
   aligned_buffer_free(buf, o.gpuMemoryFlags);
@@ -797,12 +830,14 @@ void run_cleanup(phase_stat_t * s, int start_index){
     if (o.backend->rmdir(dset, o.backend_options) == 0) {
       s->dset_delete.suc++;
     }else{
+      s->dset_delete.err++;
       oprintf("Unable to remove directory %s\n", dset);
     }
     if (o.verbosity >= 2){
       oprintf("%d: delete dset %s\n", o.rank, dset);
     }
   }
+  s->repeats = pos + 1;
 }
 
 
@@ -910,6 +945,24 @@ mdworkbench_results_t* md_workbench_run(int argc, char ** argv, MPI_Comm world_c
   
   options_all_t * global_options = airoi_create_all_module_options(options);
   option_parse(argc, argv, global_options);
+  if (o.iterations <= 0){
+    FAIL("iterations must be positive");
+  }
+  if (o.dset_count <= 0){
+    FAIL("data-sets must be positive");
+  }
+  if (o.num < 0 || o.precreate < 0){
+    FAIL("object counts must not be negative");
+  }
+  if (o.file_size <= 0){
+    FAIL("object-size must be positive");
+  }
+  if (o.relative_waiting_factor < 0){
+    FAIL("waiting-time must not be negative");
+  }
+  if (o.stonewall_timer < 0){
+    FAIL("stonewall-timer must not be negative");
+  }
   o.backend = aiori_select(o.interface);
   if (o.backend == NULL){
       ERR("Unrecognized I/O API");
@@ -987,9 +1040,14 @@ mdworkbench_results_t* md_workbench_run(int argc, char ** argv, MPI_Comm world_c
   double t_bench_start;
   t_bench_start = GetTimeStamp();
   phase_stat_t phase_stats;
-  size_t result_count = (2 + o.iterations) * (o.adaptive_waiting_mode ? 7 : 1);
-  o.results = malloc(sizeof(mdworkbench_results_t) + sizeof(mdworkbench_result_t) * result_count);
-  memset(o.results, 0, sizeof(mdworkbench_results_t) + sizeof(mdworkbench_result_t) * result_count);
+  size_t result_count = (size_t)(o.phase_precreate ? 1 : 0)
+                      + (size_t)(o.phase_cleanup ? 1 : 0)
+                      + (size_t)o.iterations * (o.adaptive_waiting_mode ? 8 : 1);
+  size_t results_size = sizeof(mdworkbench_results_t) + sizeof(mdworkbench_result_t) * result_count;
+  o.results = calloc(1, results_size);
+  if (o.results == NULL){
+    FAIL("Cannot allocate results array");
+  }
   o.results->count = 0;
 
   if(o.rank == 0 && o.print_detailed_stats && ! o.quiet_output){

@@ -256,29 +256,33 @@ void parse_dirpath(char *dirpath_arg) {
     char * tmp, * token;
     char delimiter_string[3] = { '@', '\n', '\0' };
     int i = 0;
-
+    int capacity = 1;
 
     VERBOSE(1,-1, "Entering parse_dirpath on %s...", dirpath_arg );
 
-    tmp = dirpath_arg;
-
-    if (* tmp != '\0') o.path_count++;
-    while (* tmp != '\0') {
-        if (* tmp == '@') {
-            o.path_count++;
+    for (tmp = dirpath_arg; *tmp != '\0'; tmp++) {
+        if (*tmp == '@' || *tmp == '\n') {
+            capacity++;
         }
-        tmp++;
     }
     // prevent changes to the original dirpath_arg
     dirpath_arg = strdup(dirpath_arg);
-    o.filenames = (char **) safeMalloc(o.path_count * sizeof(char **));
+    if (dirpath_arg == NULL) {
+        ERR("out of memory");
+    }
+    o.filenames = (char **) safeMalloc((uint64_t)capacity * sizeof(char *));
 
     token = strtok(dirpath_arg, delimiter_string);
     while (token != NULL) {
-        o.filenames[i] = token;
+        o.filenames[i++] = token;
         token = strtok(NULL, delimiter_string);
-        i++;
     }
+    if (i == 0) {
+        free(o.filenames);
+        o.filenames = NULL;
+        free(dirpath_arg);
+    }
+    o.path_count = i;
 }
 
 static void prep_testdir(int j, int dir_iter){
@@ -366,7 +370,7 @@ static void create_remove_dirs (const char *path, bool create, uint64_t itemNum)
     const char *operation = create ? "create" : "remove";
 
     if ( (itemNum % ITEM_COUNT==0 && (itemNum != 0))) {
-        VERBOSE(3,5,"dir: "LLU"", operation, itemNum);
+        VERBOSE(3,5,"%s dir: "LLU"", operation, itemNum);
     }
 
     //create dirs
@@ -884,7 +888,7 @@ void rename_dir_test(const int dirs, const long dir_iter, const char *path, rank
       stop_items = o.items_per_dir;
     }
 
-    if(stop_items == 1) return;
+    if(stop_items <= 1) return;
 
     /* iterate over all of the item IDs */
     char first_item_name[MAX_PATHLEN];
@@ -925,15 +929,19 @@ void rename_dir_test(const int dirs, const long dir_iter, const char *path, rank
         VERBOSE(3,5,"mdtest_rename %4s: %s", (dirs ? "dir" : "file"), item);
         if(i == 0){
           sprintf(first_item_name, "%s-XX", item);
-          strcpy(item_last, first_item_name);
-        }else if(i == stop_items - 1){
-          strcpy(item, first_item_name);
-        }
-        if (-1 == o.backend->rename(item, item_last, o.backend_options)) {
-            WARNF("unable to rename %s %s", dirs ? "directory" : "file", item);
+          if (-1 == o.backend->rename(item, first_item_name, o.backend_options)) {
+              WARNF("unable to rename %s %s", dirs ? "directory" : "file", item);
+          }
+        }else{
+          if (-1 == o.backend->rename(item, item_last, o.backend_options)) {
+              WARNF("unable to rename %s %s", dirs ? "directory" : "file", item);
+          }
         }
 
         strcpy(item_last, item);
+    }
+    if (-1 == o.backend->rename(first_item_name, item_last, o.backend_options)) {
+        WARNF("unable to rename %s %s", dirs ? "directory" : "file", first_item_name);
     }
 }
 
@@ -944,11 +952,14 @@ static void updateResult(mdtest_results_t * res, mdtest_test_num_t test, uint64_
   }else{
     res->time_before_barrier[test] = res->time[test];
   }
-  if(item_count == 0){
+  if(item_count == 0 || res->time[test] <= 0.0){
     res->rate[test] = 0.0;
-    res->rate_before_barrier[test] = 0.0;
   }else{
     res->rate[test] = item_count/res->time[test];
+  }
+  if(item_count == 0 || res->time_before_barrier[test] <= 0.0){
+    res->rate_before_barrier[test] = 0.0;
+  }else{
     res->rate_before_barrier[test] = item_count/res->time_before_barrier[test];
   }
   res->items[test] = item_count;
@@ -1490,7 +1501,7 @@ static void StoreRankInformation(int iterations, mdtest_results_t * agg){
     char * cpos = buff;
     cpos += sprintf(cpos, "all,%llu", (long long unsigned) o.items);
     for(int e = 0; e < MDTEST_LAST_NUM; e++){
-      if(agg->items[e] == 0){
+      if(agg->items[e] == 0 || agg->time[e] <= 0.0){
         cpos += sprintf(cpos, ",,");
       }else{
         cpos += sprintf(cpos, ",%.10e,%.10e", agg->items[e] / agg->time[e], agg->time[e]);
@@ -1508,7 +1519,7 @@ static void StoreRankInformation(int iterations, mdtest_results_t * agg){
         cpos = buff;
         cpos += sprintf(cpos, "%d,", i);
         for(int e = 0; e < MDTEST_TREE_CREATE_NUM; e++){
-          if(cur->items[e] == 0){
+          if(cur->items[e] == 0 || cur->time_before_barrier[e] <= 0.0){
             cpos += sprintf(cpos, ",,");
           }else{
             cpos += sprintf(cpos, ",%.10e,%.10e", cur->items[e] / cur->time_before_barrier[e], cur->time_before_barrier[e]);
@@ -2024,7 +2035,7 @@ void summarize_results(int iterations, mdtest_results_t * results) {
         results[j].items[i] = sum_items;
         results[j].time[i] = max_time;
         results[j].stonewall_time[i] = max_stonewall_time;
-        if(sum_items == 0){
+        if(sum_items == 0 || max_time <= 0.0){
           results[j].rate[i] = 0.0;
         }else{
           results[j].rate[i] = sum_items / max_time;
@@ -2218,7 +2229,7 @@ void md_validate_tests() {
 }
 
 void show_file_system_size(char *file_system) {
-    char          real_path[MAX_PATHLEN];
+    char          real_path[MAX_PATHLEN] = "";
     char          file_system_unit_str[MAX_PATHLEN] = "GiB";
     char          inode_unit_str[MAX_PATHLEN]       = "Mi";
     int64_t       file_system_unit_val          = 1024 * 1024 * 1024;
@@ -2243,8 +2254,10 @@ void show_file_system_size(char *file_system) {
     total_file_system_size = stat_buf.f_blocks * stat_buf.f_bsize;
     free_file_system_size = stat_buf.f_bfree * stat_buf.f_bsize;
 
-    used_file_system_percentage = (1 - ((double)free_file_system_size
-                                        / (double)total_file_system_size)) * 100;
+    used_file_system_percentage = total_file_system_size > 0
+        ? (1 - ((double)free_file_system_size
+                / (double)total_file_system_size)) * 100
+        : 0.0;
     total_file_system_size_hr = (double)total_file_system_size
         / (double)file_system_unit_val;
     if (total_file_system_size_hr > 1024) {
@@ -2256,11 +2269,13 @@ void show_file_system_size(char *file_system) {
     total_inodes = stat_buf.f_files;
     free_inodes = stat_buf.f_ffree;
 
-    used_inode_percentage = (1 - ((double)free_inodes/(double)total_inodes))
-        * 100;
+    used_inode_percentage = total_inodes > 0
+        ? (1 - ((double)free_inodes/(double)total_inodes)) * 100
+        : 0.0;
 
     if (realpath(file_system, real_path) == NULL) {
         WARN("unable to use realpath() on file system");
+        snprintf(real_path, sizeof(real_path), "%s", file_system);
     }
 
 
@@ -2426,8 +2441,9 @@ static void mdtest_iteration(int i, int j, mdtest_results_t * summary_table){
     }
     MPI_CHECK(MPI_Barrier(testComm), "MPI_Barrier error");
     endCreate = GetTimeStamp();
-    summary_table->rate[MDTEST_TREE_CREATE_NUM] = o.num_dirs_in_tree / (endCreate - startCreate);
-    summary_table->time[MDTEST_TREE_CREATE_NUM] = (endCreate - startCreate);
+    summary_table->time[MDTEST_TREE_CREATE_NUM] = endCreate - startCreate;
+    summary_table->rate[MDTEST_TREE_CREATE_NUM] = endCreate > startCreate
+        ? o.num_dirs_in_tree / (endCreate - startCreate) : 0.0;
     summary_table->items[MDTEST_TREE_CREATE_NUM] = o.num_dirs_in_tree;
     summary_table->stonewall_last_item[MDTEST_TREE_CREATE_NUM] = o.num_dirs_in_tree;
     VERBOSE(1,-1,"V-1: main:   Tree creation     : %14.3f sec, %14.3f ops/sec", (endCreate - startCreate), summary_table->rate[MDTEST_TREE_CREATE_NUM]);
@@ -2538,8 +2554,9 @@ static void mdtest_iteration(int i, int j, mdtest_results_t * summary_table){
 
       MPI_CHECK(MPI_Barrier(testComm), "MPI_Barrier error");
       endCreate = GetTimeStamp();
-      summary_table->rate[MDTEST_TREE_REMOVE_NUM] = o.num_dirs_in_tree / (endCreate - startCreate);
       summary_table->time[MDTEST_TREE_REMOVE_NUM] = endCreate - startCreate;
+      summary_table->rate[MDTEST_TREE_REMOVE_NUM] = endCreate > startCreate
+          ? o.num_dirs_in_tree / (endCreate - startCreate) : 0.0;
       summary_table->items[MDTEST_TREE_REMOVE_NUM] = o.num_dirs_in_tree;
       summary_table->stonewall_last_item[MDTEST_TREE_REMOVE_NUM] = o.num_dirs_in_tree;
       VERBOSE(1,-1,"main   Tree removal      : %14.3f sec, %14.3f ops/sec", (endCreate - startCreate), summary_table->rate[MDTEST_TREE_REMOVE_NUM]);
@@ -2595,7 +2612,7 @@ mdtest_results_t * mdtest_run(int argc, char **argv, MPI_Comm world_com, FILE * 
 
     verbose = 0;
     int no_barriers = 0;
-    char * path = "./out";
+    char * path = NULL;
     int randomize = 0;
     char APIs[1024];
     char APIs_legacy[1024];
@@ -2785,7 +2802,7 @@ mdtest_results_t * mdtest_run(int argc, char **argv, MPI_Comm world_com, FILE * 
     VERBOSE(1,-1, "items                   : "LLU"", o.items );
     VERBOSE(1,-1, "nstride                 : %d", o.nstride );
     VERBOSE(1,-1, "pre_delay               : %d", o.pre_delay );
-    VERBOSE(1,-1, "remove_only             : %s", ( o.leaf_only ? "True" : "False" ));
+    VERBOSE(1,-1, "remove_only             : %s", ( o.remove_only ? "True" : "False" ));
     VERBOSE(1,-1, "random_seed             : %d", o.random_seed );
     VERBOSE(1,-1, "stride                  : %d", stride );
     VERBOSE(1,-1, "shared_file             : %s", ( o.shared_file ? "True" : "False" ));
