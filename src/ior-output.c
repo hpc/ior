@@ -28,6 +28,26 @@ void PrintTableHeader(){
 static int indent = 0;
 static int needNextToken = 0;
 
+static void PrintString(const char *value){
+  if(value == NULL){
+    value = "(null)";
+  }
+  if(outputFormat != OUTPUT_JSON){
+    fputs(value, out_resultfile);
+    return;
+  }
+  for(const unsigned char *p = (const unsigned char *)value; *p; p++){
+    if(*p == '"' || *p == '\\'){
+      fputc('\\', out_resultfile);
+    }
+    if(*p < 0x20){
+      fprintf(out_resultfile, "\\u%04x", (unsigned int)*p);
+    }else{
+      fputc(*p, out_resultfile);
+    }
+  }
+}
+
 static void PrintIndent(){
   if(outputFormat != OUTPUT_JSON){
     return;
@@ -82,7 +102,9 @@ void PrintKeyVal(char * key, char * value){
     return;
   }
   if(outputFormat == OUTPUT_JSON){
-    fprintf(out_resultfile, "\"%s\": \"%s\"", key, value);
+    fprintf(out_resultfile, "\"%s\": \"", key);
+    PrintString(value);
+    fputc('"', out_resultfile);
   }else if(outputFormat == OUTPUT_CSV){
     fprintf(out_resultfile, "%s,", value);
   }
@@ -291,9 +313,10 @@ void PrintHeader(int argc, char **argv)
         }
         PrintKeyVal("Began", CurrentTimeString());
         PrintKeyValStart("Command line");
-        fprintf(out_resultfile, "%s", argv[0]);
+        PrintString(argv[0]);
         for (i = 1; i < argc; i++) {
-                fprintf(out_resultfile, " %s", argv[i]);
+                fputc(' ', out_resultfile);
+                PrintString(argv[i]);
         }
         PrintKeyValEnd();
         if (uname(&unamebuf) != 0) {
@@ -301,11 +324,16 @@ void PrintHeader(int argc, char **argv)
                 PrintKeyVal("Machine", "Unknown");
         } else {
                 PrintKeyValStart("Machine");
-                fprintf(out_resultfile, "%s %s", unamebuf.sysname,
-                        unamebuf.nodename);
+                PrintString(unamebuf.sysname);
+                PrintString(" ");
+                PrintString(unamebuf.nodename);
                 if (verbose >= VERBOSE_2) {
-                        fprintf(out_resultfile, " %s %s %s", unamebuf.release,
-                                unamebuf.version, unamebuf.machine);
+                        PrintString(" ");
+                        PrintString(unamebuf.release);
+                        PrintString(" ");
+                        PrintString(unamebuf.version);
+                        PrintString(" ");
+                        PrintString(unamebuf.machine);
                 }
                 PrintKeyValEnd();
         }
@@ -407,6 +435,44 @@ void ShowTestEnd(IOR_test_t *tptr){
     }
   }
   PrintEndSection();
+}
+
+/*
+ * Show the processor assigned to each task in rank order.
+ */
+void ShowTaskToProcessor(IOR_param_t *params)
+{
+        char processor[MAX_STR];
+        int processorLen = MAX_STR;
+        char task[MAX_STR];
+
+        MPI_CHECK(MPI_Get_processor_name(processor, &processorLen),
+                                         "cannot get processor name");
+
+        if (rank > 0) {
+                /* send our processor assignment to rank 0 */
+                MPI_CHECK(MPI_Send(processor, processorLen, MPI_CHAR, 0, 1,
+                                   params->testComm), "send error");
+        }
+
+        if (rank == 0) {
+                PrintNamedSectionStart("TaskToProcessor");
+
+                /* print our own processor assignment */
+                PrintKeyVal("0", processor);
+
+                /* receive all the processor assignments from the other ranks and print them out */
+                for(int i = 1; i < params->numTasks; ++i)
+                {
+                        MPI_CHECK(MPI_Recv(processor, MAX_STR, MPI_CHAR, i, 1,
+                                           params->testComm, MPI_STATUS_IGNORE), "recv error");
+                        sprintf(task, "%d", i);
+                        PrintKeyVal(task, processor);
+                }
+                PrintEndSection();
+        }
+
+        MPI_CHECK(MPI_Barrier(params->testComm), "barrier error");
 }
 
 /*
