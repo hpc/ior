@@ -266,6 +266,9 @@ void DecodeDirective(char *line, IOR_param_t *params, options_all_t * module_opt
                 params->fsync = atoi(value);
         } else if (strcasecmp(option, "randomoffset") == 0) {
                 params->randomOffset = atoi(value);
+        } else if (strcasecmp(option, "randomPermutation") == 0 ||
+                   strcasecmp(option, "random-permutation") == 0) {
+                params->randomPermutation = strdup(value);
         } else if (strcasecmp(option, "memoryPerTask") == 0) {
                 params->memoryPerTask = string_to_bytes(value);
                 params->memoryPerNode = 0;
@@ -520,6 +523,7 @@ option_help * createGlobalOptions(IOR_param_t * params){
     {0, "randomPrefill", "For random -z access only: Prefill the file with this blocksize, e.g., 2m", OPTION_OPTIONAL_ARGUMENT, 'l', & params->randomPrefillBlocksize},
     {0, "blockDataSize", "For -z -z -z access to a single-shared-file with -C only: use only this much data at the start of each block, e.g. as written before a stonewall", OPTION_OPTIONAL_ARGUMENT, 'l', & params->blockDataSize},
     {0, "random-offset-seed",        "The seed for -z, up to 64 bits", OPTION_OPTIONAL_ARGUMENT, 'l', & params->randomSeed},
+    {0, "random-permutation",        "Permutation for -z -z -z [lfsr|keyed|feistel] (default: feistel)", OPTION_OPTIONAL_ARGUMENT, 's', & params->randomPermutation},
     {'Z', NULL,        "reorderTasksRandom -- changes task ordering to random select regions for readback, use twice for shuffling", OPTION_FLAG, 'd', & params->reorderTasksRandom},
     {0, "warningAsErrors",        "Any warning should lead to an error.", OPTION_FLAG, 'd', & params->warningAsErrors},
     {.help="  -O summaryFile=FILE                 -- store result data into this file", .arg = OPTION_OPTIONAL_ARGUMENT},

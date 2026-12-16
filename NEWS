@@ -5,6 +5,10 @@ New major features:
 
 New minor features:
 
+- Add --random-permutation to select the block permutation for -z -z -z:
+  feistel (default, keyed Feistel with SipHash-2-4), lfsr (original LFSR),
+  or keyed (keyed bit-mixer).
+
 Bugfixes:
 
 - Generate a varying CPU payload for -l incompressible. Use the same IOR

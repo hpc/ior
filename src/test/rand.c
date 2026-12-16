@@ -1,6 +1,6 @@
-// Check that u_lfsr_range_step() returns a permutation of [0, blocks):
-// every block exactly once per "blocks" calls, for many block counts and
-// seeds, including after the permutation restarts.
+// Check the LFSR, keyed bit-mixer, and Feistel/SipHash permutations used by
+// -z -z -z. Each must return every block exactly once per "blocks" calls,
+// for many block counts and seeds, including after the permutation restarts.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -145,34 +145,41 @@ bad:
   return 1;
 }
 
-static int check_perm(uint64_t blocks, uint64_t seed, int passes)
+static int check_perm(uint64_t blocks, uint64_t seed, int passes,
+                      ior_perm_algorithm_t algorithm, int check_at)
 {
   unsigned char *seen = malloc(blocks ? blocks : 1);
-  LFSRRange *range = u_lfsr_range_init(blocks, seed);
+  PermRange *range = u_perm_range_init(blocks, seed, algorithm);
   int pass;
+  int rc = 0;
 
   if (seen == NULL || range == NULL) {
     fprintf(stderr, "out of memory for %llu blocks\n", (unsigned long long) blocks);
     exit(1);
   }
-  for (pass = 0; pass < passes; pass++) {
+  for (pass = 0; pass < passes && !rc; pass++) {
     memset(seen, 0, blocks);
     for (uint64_t i = 0; i < blocks; i++) {
-      uint64_t b = u_lfsr_range_step(range);
+      uint64_t b = u_perm_range_step(range);
 
-      if (b >= blocks || seen[b]) {
-        fprintf(stderr, "blocks=%llu seed=%llu pass=%d step=%llu: %s block %llu\n",
-                (unsigned long long) blocks, (unsigned long long) seed, pass,
-                (unsigned long long) i, b >= blocks ? "out of range" : "repeated",
+      if (b >= blocks || seen[b] ||
+          (check_at && u_perm_range_at(range, i) != b)) {
+        fprintf(stderr,
+                "blocks=%llu seed=%llu algo=%d pass=%d step=%llu: %s block %llu\n",
+                (unsigned long long) blocks, (unsigned long long) seed,
+                (int) algorithm, pass, (unsigned long long) i,
+                b >= blocks ? "out of range" :
+                (seen[b] ? "repeated" : "at() mismatch"),
                 (unsigned long long) b);
-        return 1;
+        rc = 1;
+        break;
       }
       seen[b] = 1;
     }
   }
-  u_lfsr_range_free(range);
+  u_perm_range_free(range);
   free(seen);
-  return 0;
+  return rc;
 }
 
 static int cmp_u64(const void *a, const void *b)
@@ -183,67 +190,169 @@ static int cmp_u64(const void *a, const void *b)
 }
 
 // the first steps of a very large range are in range and do not repeat
-static int check_large(uint64_t blocks, uint64_t seed, size_t steps)
+static int check_large(uint64_t blocks, uint64_t seed, size_t steps,
+                       ior_perm_algorithm_t algorithm)
 {
   uint64_t *v = malloc(steps * sizeof(*v));
-  LFSRRange *range = u_lfsr_range_init(blocks, seed);
+  PermRange *range = u_perm_range_init(blocks, seed, algorithm);
   size_t i;
+  int rc = 0;
 
+  if (v == NULL || range == NULL) {
+    fprintf(stderr, "out of memory for %llu blocks\n", (unsigned long long) blocks);
+    exit(1);
+  }
   for (i = 0; i < steps; i++) {
-    v[i] = u_lfsr_range_step(range);
+    v[i] = u_perm_range_step(range);
     if (v[i] >= blocks) {
-      fprintf(stderr, "blocks=%llu seed=%llu: block %llu out of range\n",
+      fprintf(stderr, "blocks=%llu seed=%llu algo=%d: block %llu out of range\n",
               (unsigned long long) blocks, (unsigned long long) seed,
-              (unsigned long long) v[i]);
-      return 1;
+              (int) algorithm, (unsigned long long) v[i]);
+      rc = 1;
+      break;
     }
   }
-  qsort(v, steps, sizeof(*v), cmp_u64);
-  for (i = 1; i < steps; i++) {
-    if (v[i] == v[i - 1]) {
-      fprintf(stderr, "blocks=%llu seed=%llu: block %llu repeated\n",
-              (unsigned long long) blocks, (unsigned long long) seed,
-              (unsigned long long) v[i]);
-      return 1;
+  if (!rc) {
+    qsort(v, steps, sizeof(*v), cmp_u64);
+    for (i = 1; i < steps; i++) {
+      if (v[i] == v[i - 1]) {
+        fprintf(stderr, "blocks=%llu seed=%llu algo=%d: block %llu repeated\n",
+                (unsigned long long) blocks, (unsigned long long) seed,
+                (int) algorithm, (unsigned long long) v[i]);
+        rc = 1;
+        break;
+      }
     }
   }
-  u_lfsr_range_free(range);
+  u_perm_range_free(range);
   free(v);
+  return rc;
+}
+
+// the same seed gives the same order, u_perm_range_at() agrees with the
+// steps, and seeds differing in one bit give different orders
+static int check_seeds(uint64_t blocks, ior_perm_algorithm_t algorithm)
+{
+  PermRange *a = u_perm_range_init(blocks, 42, algorithm);
+  PermRange *b = u_perm_range_init(blocks, 42, algorithm);
+  int rc = 0;
+
+  for (uint64_t i = 0; i < blocks && i < 100000; i++) {
+    uint64_t x = u_perm_range_step(a);
+
+    if (x != u_perm_range_step(b) || x != u_perm_range_at(b, i)) {
+      fprintf(stderr, "blocks=%llu algo=%d: seed 42 gave two orders\n",
+              (unsigned long long) blocks, (int) algorithm);
+      rc = 1;
+      break;
+    }
+  }
+  u_perm_range_free(a);
+  u_perm_range_free(b);
+  for (int bit = 0; bit < 64; bit++) {
+    PermRange *c = u_perm_range_init(blocks, 42, algorithm);
+    PermRange *d = u_perm_range_init(blocks, 42 ^ (1ULL << bit), algorithm);
+    uint64_t same = 0;
+
+    for (uint64_t i = 0; i < 64; i++)
+      same += u_perm_range_at(c, i) == u_perm_range_at(d, i);
+    if (same > 8) {
+      fprintf(stderr,
+              "blocks=%llu algo=%d: seeds differing in bit %d share %llu of the first 64 blocks\n",
+              (unsigned long long) blocks, (int) algorithm, bit,
+              (unsigned long long) same);
+      rc = 1;
+    }
+    u_perm_range_free(c);
+    u_perm_range_free(d);
+  }
+  return rc;
+}
+
+static int check_empty(ior_perm_algorithm_t algorithm)
+{
+  PermRange *empty = u_perm_range_init(0, 1, algorithm);
+
+  if (empty == NULL || u_perm_range_step(empty) != UINT64_MAX ||
+      u_perm_range_at(empty, 0) != UINT64_MAX) {
+    fprintf(stderr, "blocks=0 algo=%d: did not return -1\n", (int) algorithm);
+    u_perm_range_free(empty);
+    return 1;
+  }
+  u_perm_range_free(empty);
   return 0;
+}
+
+static int check_algorithm(ior_perm_algorithm_t algorithm, int max_width,
+                           uint64_t small_seeds, uint64_t seed_step)
+{
+  int rc = 0;
+  uint64_t blocks, seed;
+  int k;
+
+  rc |= check_empty(algorithm);
+
+  // every small block count, including those below 8
+  for (blocks = 0; blocks <= 2048; blocks++)
+    for (seed = 1; seed <= small_seeds; seed++)
+      rc |= check_perm(blocks, seed, 2, algorithm,
+                       algorithm != IOR_PERM_LFSR);
+
+  // every width up to max_width, exact powers of two and just above them
+  for (k = 0; k <= max_width; k++) {
+    rc |= check_perm(1ULL << k, 1, 1, algorithm,
+                     algorithm != IOR_PERM_LFSR);
+    if (algorithm != IOR_PERM_LFSR)
+      rc |= check_perm((1ULL << k) + 1, 3, 1, algorithm, 1);
+    rc |= check_perm((1ULL << k) + 1000003, 7, 1, algorithm,
+                     algorithm != IOR_PERM_LFSR);
+  }
+
+  // many ranks with IO500-like file sizes: multiples of 2MiB / 4KiB
+  for (seed = 1; seed <= 100000; seed += seed_step)
+    rc |= check_perm(512 * 1234 + 8 * (seed % 64), seed, 1, algorithm,
+                     algorithm != IOR_PERM_LFSR);
+  for (seed = 100000; seed <= 1000000; seed += 99991)
+    rc |= check_perm(512 * 1234, seed, 1, algorithm,
+                     algorithm != IOR_PERM_LFSR);
+
+  // the widest ranges, up to 2^64 - 1 blocks
+  rc |= check_large((1ULL << 40) + (1ULL << 35) + 12345, 1, 1000000,
+                    algorithm);
+  rc |= check_large(UINT64_MAX, 123456789, 1000000, algorithm);
+  rc |= check_large(1ULL << 63, 99999, 1000000, algorithm);
+  rc |= check_large((1ULL << 63) + 1, 5, 1000000, algorithm);
+
+  if (algorithm != IOR_PERM_LFSR) {
+    rc |= check_seeds(1000, algorithm);
+    rc |= check_seeds(76800, algorithm);
+    rc |= check_seeds(1ULL << 34, algorithm);
+  }
+  return rc;
 }
 
 int main(void)
 {
   int rc = 0;
-  uint64_t blocks, seed;
   int k;
 
   // every LFSR width has maximal-length taps
   for (k = 2; k < 64; k++)
     rc |= check_taps(k);
 
-  // every small block count, including those below 8
-  for (blocks = 0; blocks <= 2048; blocks++)
-    for (seed = 1; seed <= 16; seed++)
-      rc |= check_perm(blocks, seed, 2);
-
-  // every LFSR width up to 2^22, alone and with other sub-ranges
-  for (k = 0; k <= 22; k++) {
-    rc |= check_perm(1ULL << k, 1, 1);
-    rc |= check_perm((1ULL << k) + 1000003, 7, 1);
+  // SipHash-2-4 matches the reference test vector for the 8-byte message
+  // 00 01 .. 07 with key 00 01 .. 0f
+  if (u_siphash24_u64(0x0706050403020100ULL, 0x0f0e0d0c0b0a0908ULL,
+                      0x0706050403020100ULL) != 0x93f5f5799a932462ULL) {
+    fprintf(stderr, "SipHash-2-4 does not match the reference test vector\n");
+    rc = 1;
   }
 
-  // many ranks with IO500-like file sizes: multiples of 2MiB / 4KiB
-  for (seed = 1; seed <= 100000; seed += 997)
-    rc |= check_perm(512 * 1234 + 8 * (seed % 64), seed, 1);
-  for (seed = 100000; seed <= 1000000; seed += 99991)
-    rc |= check_perm(512 * 1234, seed, 1);
+  // Keep the historical LFSR checks, and exercise both new algorithms.
+  rc |= check_algorithm(IOR_PERM_LFSR, 22, 16, 997);
+  rc |= check_algorithm(IOR_PERM_KEYED, 22, 8, 9973);
+  rc |= check_algorithm(IOR_PERM_FEISTEL, 20, 2, 9973);
 
-  // the widest sub-ranges, up to 2^63 blocks
-  rc |= check_large((1ULL << 40) + (1ULL << 35) + 12345, 1, 1000000);
-  rc |= check_large(UINT64_MAX, 123456789, 1000000);
-  rc |= check_large(1ULL << 63, 99999, 1000000);
-
-  printf("LFSR permutation test %s\n", rc ? "FAILED" : "passed");
+  printf("permutation tests %s\n", rc ? "FAILED" : "passed");
   return rc;
 }
