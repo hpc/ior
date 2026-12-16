@@ -281,6 +281,13 @@ GENERAL:
                                     -storeFileOffset
                                     -MPIIO collective or useFileView
                                     -HDF5 or NCMPI
+  * random-permutation   - Block permutation for -z -z -z: lfsr (default,
+                           original code), keyed (keyed bit-mixer), or feistel
+                           (keyed Feistel with SipHash-2-4). The keyed and
+                           feistel modes use the full 64-bit
+                           --random-offset-seed (or a time-based seed if
+                           unset); lfsr keeps its legacy seed unless
+                           --random-offset-seed is specified.
   * summaryAlways        - Always print the long summary for each test.
                            Useful for long runs that may be interrupted, preventing
                            the final long summary for ALL tests to be printed.

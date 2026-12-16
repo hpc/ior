@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <assert.h>
 
-//#include <utilities-rand.h>
+#include "utilities-rand.h"
 
 typedef struct {
     int bit_length;       // LFSR length n
@@ -110,13 +110,13 @@ typedef struct
     uint64_t remaining; // blocks of this LFSR not yet returned
 } LFSR_ELEM;
 
-typedef struct {
+struct LFSRRange {
   LFSR_ELEM elem[NUM_LFSR_CONFIGS];
   uint8_t rnds_count;
   uint64_t blocks;
   uint64_t remaining; // blocks of all LFSRs not yet returned
   uint64_t rng;       // splitmix64 state to choose the LFSR
-} LFSRRange;
+};
 
 // splitmix64, a fast 64-bit generator that also mixes nearby seeds well
 static uint64_t splitmix64 (uint64_t * x)
@@ -125,6 +125,11 @@ static uint64_t splitmix64 (uint64_t * x)
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
     return z ^ (z >> 31);
+}
+
+static uint64_t splitmix64_value (uint64_t x)
+{
+    return splitmix64(&x);
 }
 
 void u_lfsr_init (LFSR * lfsr, uint8_t bits, uint64_t seed)
@@ -273,4 +278,247 @@ uint64_t u_lfsr_taps (int bits){
     taps |= 1ull << lfsr_configs[bits].taps[i];
   }
   return taps;
+}
+
+
+/*
+ * Random permutations for -z -z -z.
+ *
+ * The LFSR implementation above is the original IOR implementation.  It is
+ * wrapped here so callers can select between LFSR, the keyed bit-mixer from
+ * PR #589, and the keyed Feistel/SipHash permutation from PR #592.
+ */
+struct PermRange {
+  ior_perm_algorithm_t algorithm;
+  uint64_t blocks;  /* size of the permutation */
+  uint64_t next;    /* position returned by the next u_perm_range_step() */
+  union {
+    struct {
+      LFSRRange *range;
+    } lfsr;
+    struct {
+      uint64_t key;     /* key of the current permutation */
+      uint64_t mask;    /* 2^k - 1 */
+      int sa, sb;       /* shifts scaled to k bits */
+    } keyed;
+    struct {
+      uint64_t k0, k1;  /* SipHash key of the current permutation */
+      int hi, lo;       /* bits in the high and low halves, hi >= lo */
+    } feistel;
+  } state;
+};
+
+/* ---- Keyed bit-mixer permutation (PR #589) ---- */
+#define PERM_C2 14029467366897019727ull  /* xxhash64 PRIME64_2 */
+#define PERM_C3  1609587929392839161ull  /* xxhash64 PRIME64_3 */
+
+static uint64_t keyed_mix (PermRange const * range, uint64_t x)
+{
+  uint64_t const m = range->state.keyed.mask;
+
+  x ^= range->state.keyed.key & m;
+  x ^= x >> range->state.keyed.sa; x = (x * PERM_C2) & m;
+  x ^= x >> range->state.keyed.sb; x = (x * PERM_C3) & m;
+  x ^= x >> range->state.keyed.sa;
+
+  x ^= (range->state.keyed.key >> 32) & m;
+  x ^= x >> range->state.keyed.sa; x = (x * PERM_C2) & m;
+  x ^= x >> range->state.keyed.sb; x = (x * PERM_C3) & m;
+  x ^= x >> range->state.keyed.sa;
+  return x;
+}
+
+static uint64_t keyed_range_at (PermRange const * range, uint64_t i)
+{
+  uint64_t x;
+
+  x = keyed_mix(range, i);
+
+  /* landed outside [0, blocks), apply the bijection again */
+  while (x >= range->blocks){
+    x = keyed_mix(range, x);
+  }
+  return x;
+}
+
+/* ---- Keyed Feistel/SipHash permutation (PR #592) ---- */
+/* rounds of the Feistel network, even so the halves end where they began */
+#define PERM_ROUNDS 8
+
+#define ROTL(x, b) (((x) << (b)) | ((x) >> (64 - (b))))
+#define SIPROUND                                                  \
+  do {                                                            \
+    v0 += v1; v1 = ROTL(v1, 13); v1 ^= v0; v0 = ROTL(v0, 32);     \
+    v2 += v3; v3 = ROTL(v3, 16); v3 ^= v2;                        \
+    v0 += v3; v3 = ROTL(v3, 21); v3 ^= v0;                        \
+    v2 += v1; v1 = ROTL(v1, 17); v1 ^= v2; v2 = ROTL(v2, 32);     \
+  } while (0)
+
+/* SipHash-2-4 of the 8-byte little-endian message m */
+uint64_t u_siphash24_u64 (uint64_t k0, uint64_t k1, uint64_t m)
+{
+  uint64_t v0 = k0 ^ 0x736f6d6570736575ull;
+  uint64_t v1 = k1 ^ 0x646f72616e646f6dull;
+  uint64_t v2 = k0 ^ 0x6c7967656e657261ull;
+  uint64_t v3 = k1 ^ 0x7465646279746573ull;
+  uint64_t const b = 8ull << 56;  /* message length in the last block */
+
+  v3 ^= m; SIPROUND; SIPROUND; v0 ^= m;
+  v3 ^= b; SIPROUND; SIPROUND; v0 ^= b;
+  v2 ^= 0xff;
+  SIPROUND; SIPROUND; SIPROUND; SIPROUND;
+  return v0 ^ v1 ^ v2 ^ v3;
+}
+
+static uint64_t low_bits (int n)
+{
+  return n == 64 ? UINT64_MAX : (1ull << n) - 1;
+}
+
+static uint64_t feistel_mix (PermRange const * range, uint64_t x)
+{
+  int wl = range->state.feistel.hi;
+  int wr = range->state.feistel.lo;
+  uint64_t l = x >> wr, r = x & low_bits(wr);
+
+  for (int round = 0; round < PERM_ROUNDS; round++){
+    /* r has at most 32 bits, so the round number fits above it */
+    uint64_t f = u_siphash24_u64(range->state.feistel.k0,
+                                 range->state.feistel.k1,
+                                 r | (uint64_t) round << 56);
+    uint64_t t = (l ^ f) & low_bits(wl);
+    int w = wl;
+
+    l = r;
+    r = t;
+    wl = wr;
+    wr = w;
+  }
+  return l << wr | r;
+}
+
+static void feistel_set_key (PermRange * range, uint64_t seed)
+{
+  range->state.feistel.k0 = splitmix64_value(seed);
+  range->state.feistel.k1 = splitmix64_value(range->state.feistel.k0);
+}
+
+static uint64_t feistel_range_at (PermRange const * range, uint64_t i)
+{
+  uint64_t x = feistel_mix(range, i);
+
+  /* landed outside [0, blocks), apply the bijection again */
+  while (x >= range->blocks){
+    x = feistel_mix(range, x);
+  }
+  return x;
+}
+
+PermRange * u_perm_range_init (uint64_t blocks, uint64_t seed,
+                               ior_perm_algorithm_t algorithm)
+{
+  PermRange * range = calloc(1, sizeof(PermRange));
+  if (range == NULL) {
+    return NULL;
+  }
+  range->algorithm = algorithm;
+  range->blocks = blocks;
+
+  switch (algorithm) {
+    case IOR_PERM_LFSR:
+      range->state.lfsr.range = u_lfsr_range_init(blocks, seed);
+      if (range->state.lfsr.range == NULL) {
+        free(range);
+        return NULL;
+      }
+      break;
+    case IOR_PERM_KEYED: {
+      int k = 1;
+      /* the smallest k with 2^k >= blocks */
+      while (k < 64 && (1ull << k) < blocks) {
+        k++;
+      }
+      range->state.keyed.key = splitmix64_value(seed);
+      range->state.keyed.mask = k == 64 ? UINT64_MAX : (1ull << k) - 1;
+      range->state.keyed.sa = (k + 1) / 2;
+      range->state.keyed.sb = (k + 2) / 3;
+      break;
+    }
+    case IOR_PERM_FEISTEL: {
+      int k = 2;
+      /* the smallest k >= 2 with 2^k >= blocks, so both halves have a bit */
+      while (k < 64 && (1ull << k) < blocks) {
+        k++;
+      }
+      range->state.feistel.hi = (k + 1) / 2;
+      range->state.feistel.lo = k / 2;
+      feistel_set_key(range, seed);
+      break;
+    }
+    default:
+      free(range);
+      return NULL;
+  }
+  return range;
+}
+
+uint64_t u_perm_range_at (PermRange const * range, uint64_t i)
+{
+  if (range == NULL || range->blocks == 0) {
+    return UINT64_MAX;
+  }
+  switch (range->algorithm) {
+    case IOR_PERM_LFSR: {
+      LFSRRange tmp = *range->state.lfsr.range;
+      uint64_t value = UINT64_MAX;
+      for (uint64_t j = 0; j <= i; j++) {
+        value = u_lfsr_range_step(&tmp);
+      }
+      return value;
+    }
+    case IOR_PERM_KEYED:
+      return keyed_range_at(range, i);
+    case IOR_PERM_FEISTEL:
+      return feistel_range_at(range, i);
+    default:
+      return UINT64_MAX;
+  }
+}
+
+uint64_t u_perm_range_step (PermRange * range)
+{
+  if (range == NULL || range->blocks == 0) {
+    return UINT64_MAX;
+  }
+  switch (range->algorithm) {
+    case IOR_PERM_LFSR:
+      return u_lfsr_range_step(range->state.lfsr.range);
+    case IOR_PERM_KEYED:
+      if (range->next == range->blocks) {
+        /* all blocks were returned, start a new permutation */
+        range->next = 0;
+        range->state.keyed.key = splitmix64_value(range->state.keyed.key);
+      }
+      return keyed_range_at(range, range->next++);
+    case IOR_PERM_FEISTEL:
+      if (range->next == range->blocks) {
+        /* all blocks were returned, start a new permutation */
+        range->next = 0;
+        feistel_set_key(range, range->state.feistel.k1);
+      }
+      return feistel_range_at(range, range->next++);
+    default:
+      return UINT64_MAX;
+  }
+}
+
+void u_perm_range_free (PermRange * range)
+{
+  if (range == NULL) {
+    return;
+  }
+  if (range->algorithm == IOR_PERM_LFSR) {
+    u_lfsr_range_free(range->state.lfsr.range);
+  }
+  free(range);
 }

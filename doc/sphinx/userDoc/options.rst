@@ -229,6 +229,14 @@ GENERAL
     incompatible with ``checkRead``, ``storeFileOffset``, MPIIO ``collective``
     and ``useFileView``, and HDF5 and NCMPI APIs. (default: 0)
 
+  * ``random-permutation`` (also ``randomPermutation`` in directives) - select
+    the block permutation used by ``-z -z -z``: ``lfsr`` (default, original
+    LFSR), ``keyed`` (keyed bit-mixer), or ``feistel`` (keyed Feistel with
+    SipHash-2-4). The keyed and Feistel permutations are keyed with the full
+    64-bit ``--random-offset-seed`` and use a time-based seed when none is
+    given, like ``-z`` and ``-z -z``. The LFSR retains its legacy per-task
+    seed unless ``--random-offset-seed`` is explicitly given.
+
   * ``summaryAlways`` - Always print the long summary for each test even if the job is interrupted. (default: 0)
 
 POSIX-ONLY

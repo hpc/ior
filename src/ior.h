@@ -137,6 +137,7 @@ typedef struct
     long long randomSeed;            /* random seed for write/read check, -1 if unset */
     unsigned int incompressibleSeed; /* random seed for incompressible file creation */
     int randomOffset;                /* access is to random offsets */
+    char * randomPermutation;        /* -z -z -z permutation: lfsr, keyed, or feistel */
     uint64_t memoryAlign;            /* alignment of I/O buffers, 0 = page size */
     size_t memoryPerTask;            /* additional memory used per task */
     size_t memoryPerNode;            /* additional memory used per node */
@@ -157,7 +158,7 @@ typedef struct
     int id;                          /* test's unique ID */
     int intraTestBarriers;           /* barriers between open/op and op/close */
     int warningAsErrors;             /* treat any warning as an error */
-    LFSRRange * random_range;        /* If LFSR is used */
+    PermRange * random_range;        /* permutation for -z -z -z */
     aiori_xfer_hint_t hints;
 } IOR_param_t;
 

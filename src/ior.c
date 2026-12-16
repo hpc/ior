@@ -69,6 +69,7 @@ static void TestIoSys(IOR_test_t *);
 static void ValidateTests(IOR_param_t * params, MPI_Comm com);
 static int RandomTaskBlocks(IOR_param_t *test);
 static IOR_offset_t BlockDataSize(IOR_param_t *test);
+static ior_perm_algorithm_t RandomPermutationAlgorithm(IOR_param_t *test);
 static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *results,
                                 aiori_fd_t *fd, const int access,
                                 IOR_io_buffers *ioBuffers);
@@ -1599,6 +1600,7 @@ static void ValidateTests(IOR_param_t * test, MPI_Comm com)
                 ERR("blockDataSize must be a multiple of transferSize and not larger than blockSize");
         if (test->blockDataSize && ! RandomTaskBlocks(test))
                 WARN("blockDataSize is only used by -z -z -z access to a single-shared-file with -C");
+        (void) RandomPermutationAlgorithm(test);
         if (test->randomOffset && test->checkRead && test->randomSeed == -1)
                 ERR("random offset with read check option requires to set the random seed");
         if ((strcasecmp(test->api, "HDF5") == 0) && test->randomOffset)
@@ -1617,6 +1619,24 @@ static void ValidateTests(IOR_param_t * test, MPI_Comm com)
             ERR("The backend returned that the test parameters are invalid.");
           }
         }
+}
+
+static ior_perm_algorithm_t RandomPermutationAlgorithm(IOR_param_t *test)
+{
+        const char *name = test->randomPermutation;
+
+        if (name == NULL || name[0] == '\0' || strcasecmp(name, "lfsr") == 0) {
+                return IOR_PERM_LFSR;
+        }
+        if (strcasecmp(name, "keyed") == 0 || strcasecmp(name, "bitmixer") == 0
+            || strcasecmp(name, "bit-mixer") == 0) {
+                return IOR_PERM_KEYED;
+        }
+        if (strcasecmp(name, "feistel") == 0) {
+                return IOR_PERM_FEISTEL;
+        }
+        ERRF("Unknown random permutation '%s' (expected lfsr, keyed, or feistel)", name);
+        return IOR_PERM_LFSR;
 }
 
 /*
@@ -1642,9 +1662,9 @@ static IOR_offset_t BlockDataSize(IOR_param_t *test)
         return test->blockSize;
 }
 
-static IOR_offset_t GetOffsetLFSR(IOR_param_t *test, int pretendRank)
+static IOR_offset_t GetOffsetPermutation(IOR_param_t *test, int pretendRank)
 {
-        uint64_t step = u_lfsr_range_step(test->random_range);
+        uint64_t step = u_perm_range_step(test->random_range);
 
         if (! RandomTaskBlocks(test))
                 return step * test->blockSize;
@@ -1865,7 +1885,17 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
           uint64_t blocks = test->fileSizeForRead / test->blockSize;
           if (RandomTaskBlocks(test))
             blocks = test->segmentCount * offsets;
-          test->random_range = u_lfsr_range_init(blocks, pretendRank + 1);
+          ior_perm_algorithm_t algorithm = RandomPermutationAlgorithm(test);
+          uint64_t seed;
+          if (algorithm == IOR_PERM_LFSR && test->randomSeed == -1) {
+            /* Preserve the original LFSR seed when no explicit seed is given. */
+            seed = (uint64_t) pretendRank + 1;
+          } else {
+            init_random_seed(test, pretendRank);
+            seed = (uint64_t) test->randomSeed ^
+                   (uint64_t) (pretendRank + 1) * 0x9e3779b97f4a7c15ull;
+          }
+          test->random_range = u_perm_range_init(blocks, seed, algorithm);
         }
 
         void * randomPrefillBuffer = NULL;
@@ -1940,7 +1970,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
               }else if (test->randomOffset == 2){
                 offset += test->transferSize;
               }else if (test->randomOffset == 3){
-                offset = GetOffsetLFSR(test, pretendRank);
+                offset = GetOffsetPermutation(test, pretendRank);
               }else{
                 offset = j * test->transferSize;
                 if (test->filePerProc) {
@@ -2016,7 +2046,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
                 }else if (test->randomOffset == 2){
                   offset += test->transferSize;
                 }else if (test->randomOffset == 3){
-                  offset = GetOffsetLFSR(test, pretendRank);
+                  offset = GetOffsetPermutation(test, pretendRank);
                 }else{
                   offset = j * test->transferSize;
                   if (test->filePerProc) {
@@ -2047,7 +2077,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
           aligned_buffer_free(randomPrefillBuffer, test->gpuMemoryFlags);
         }
         if(test->random_range){
-          u_lfsr_range_free(test->random_range);
+          u_perm_range_free(test->random_range);
           test->random_range = NULL;
         }
 
