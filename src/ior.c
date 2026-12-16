@@ -1115,7 +1115,7 @@ static void StoreRankInformation(IOR_test_t *test, double *timer, const int rep,
   if(rank == 0){
     FILE* fd = fopen(params->saveRankDetailsCSV, "a");
     if (fd == NULL){
-      FAIL("Cannot open saveRankPerformanceDetailsCSV file for writes!");
+      FAIL("Cannot open rank details CSV file '%s': %s", params->saveRankDetailsCSV, strerror(errno));
     }
     int size;
     MPI_Comm_size(params->testComm, & size);
@@ -1129,11 +1129,13 @@ static void StoreRankInformation(IOR_test_t *test, double *timer, const int rep,
       sprintf(buff, "%s,%d,%.10e,%.10e,%.10e,%.10e\n", access==WRITE ? "write" : "read", i, all_times[i*2], all_times[i*2+1], file_size/all_times[i*2], file_size/all_times[i*2+1] );
       int ret = fwrite(buff, strlen(buff), 1, fd);
       if(ret != 1){
-        WARN("Couln't append to saveRankPerformanceDetailsCSV file\n");
+        WARNF("Cannot append to rank details CSV file '%s': %s", params->saveRankDetailsCSV, strerror(errno));
         break;
       }
     }
-    fclose(fd);
+    if (fclose(fd) != 0) {
+      WARNF("Cannot close rank details CSV file '%s': %s", params->saveRankDetailsCSV, strerror(errno));
+    }
   }else{
     MPI_Gather(& times, 2, MPI_DOUBLE, NULL, 2, MPI_DOUBLE, 0, testComm);
   }
@@ -1170,6 +1172,10 @@ static void TestIoSys(IOR_test_t *test)
         IOR_offset_t dataMoved; /* for data rate calculation */
         void *hog_buf;
         IOR_io_buffers ioBuffers;
+
+        /* show the processor assigned to each task in rank order */
+        if (verbose >= VERBOSE_2)
+                ShowTaskToProcessor(params);
 
         /* show test setup */
         if (rank == 0 && verbose >= VERBOSE_0)
@@ -1536,12 +1542,8 @@ static void ValidateTests(IOR_param_t * test, MPI_Comm com)
                         ERR("segment count must be positive value");
                 }
         }
-        if ((test->blockSize % sizeof(IOR_size_t)) != 0)
-                ERR("block size must be a multiple of access size");
         if (test->blockSize < 0)
                 ERR("block size must be non-negative integer");
-        if ((test->transferSize % sizeof(IOR_size_t)) != 0)
-                ERR("transfer size must be a multiple of access size");
         if (test->transferSize < 0)
                 ERR("transfer size must be non-negative integer");
         if (test->transferSize == 0) {
@@ -1559,18 +1561,6 @@ static void ValidateTests(IOR_param_t * test, MPI_Comm com)
         if (test->randomPrefillBlocksize && (test->blockSize % test->randomPrefillBlocksize != 0))
           ERR("The randomPrefill option must divide the blockSize");
         /* specific APIs */
-        if ((strcasecmp(test->api, "MPIIO") == 0)
-            && (test->blockSize < sizeof(IOR_size_t)
-                || test->transferSize < sizeof(IOR_size_t)))
-                ERR("block/transfer size may not be smaller than IOR_size_t for MPIIO");
-        if ((strcasecmp(test->api, "HDF5") == 0)
-            && (test->blockSize < sizeof(IOR_size_t)
-                || test->transferSize < sizeof(IOR_size_t)))
-                ERR("block/transfer size may not be smaller than IOR_size_t for HDF5");
-        if ((strcasecmp(test->api, "NCMPI") == 0)
-            && (test->blockSize < sizeof(IOR_size_t)
-                || test->transferSize < sizeof(IOR_size_t)))
-                ERR("block/transfer size may not be smaller than IOR_size_t for NCMPI");
         if (((strcasecmp(test->api, "POSIX") != 0)
             && (strcasecmp(test->api, "MPIIO") != 0)
             && (strcasecmp(test->api, "HDF5") != 0)
