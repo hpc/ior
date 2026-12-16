@@ -6,8 +6,8 @@ New major features:
 New minor features:
 
 - Add --random-permutation to select the block permutation for -z -z -z:
-  lfsr (default), keyed (keyed bit-mixer), or feistel (keyed Feistel with
-  SipHash-2-4).
+  feistel (default, keyed Feistel with SipHash-2-4), lfsr (original LFSR),
+  or keyed (keyed bit-mixer).
 
 Bugfixes:
 

@@ -281,9 +281,9 @@ GENERAL:
                                     -storeFileOffset
                                     -MPIIO collective or useFileView
                                     -HDF5 or NCMPI
-  * random-permutation   - Block permutation for -z -z -z: lfsr (default,
-                           original code), keyed (keyed bit-mixer), or feistel
-                           (keyed Feistel with SipHash-2-4). The keyed and
+  * random-permutation   - Block permutation for -z -z -z: feistel (default,
+                           keyed Feistel with SipHash-2-4), lfsr (original
+                           code), or keyed (keyed bit-mixer). The keyed and
                            feistel modes use the full 64-bit
                            --random-offset-seed (or a time-based seed if
                            unset); lfsr keeps its legacy seed unless

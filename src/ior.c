@@ -1625,15 +1625,15 @@ static ior_perm_algorithm_t RandomPermutationAlgorithm(IOR_param_t *test)
 {
         const char *name = test->randomPermutation;
 
-        if (name == NULL || name[0] == '\0' || strcasecmp(name, "lfsr") == 0) {
-                return IOR_PERM_LFSR;
+        if (name == NULL || name[0] == '\0' || strcasecmp(name, "feistel") == 0) {
+                return IOR_PERM_FEISTEL;
         }
         if (strcasecmp(name, "keyed") == 0 || strcasecmp(name, "bitmixer") == 0
             || strcasecmp(name, "bit-mixer") == 0) {
                 return IOR_PERM_KEYED;
         }
-        if (strcasecmp(name, "feistel") == 0) {
-                return IOR_PERM_FEISTEL;
+        if (strcasecmp(name, "lfsr") == 0) {
+                return IOR_PERM_LFSR;
         }
         ERRF("Unknown random permutation '%s' (expected lfsr, keyed, or feistel)", name);
         return IOR_PERM_LFSR;
