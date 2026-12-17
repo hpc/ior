@@ -562,16 +562,16 @@ static void DistributeHints(MPI_Comm com)
 char * GetPlatformName()
 {
         char nodeName[MAX_STR], *p, *start, sysName[MAX_STR];
-        char platformName[MAX_STR];
+        char platformName[2 * MAX_STR + 2];
         struct utsname name;
 
         if (uname(&name) != 0) {
                 WARN("cannot get platform name");
-                sprintf(sysName, "%s", "Unknown");
-                sprintf(nodeName, "%s", "Unknown");
+                snprintf(sysName, sizeof(sysName), "%s", "Unknown");
+                snprintf(nodeName, sizeof(nodeName), "%s", "Unknown");
         } else {
-                sprintf(sysName, "%s", name.sysname);
-                sprintf(nodeName, "%s", name.nodename);
+                snprintf(sysName, sizeof(sysName), "%s", name.sysname);
+                snprintf(nodeName, sizeof(nodeName), "%s", name.nodename);
         }
 
         start = nodeName;
@@ -594,7 +594,7 @@ char * GetPlatformName()
                 }
         }
 
-        sprintf(platformName, "%s(%s)", nodeName, sysName);
+        snprintf(platformName, sizeof(platformName), "%s(%s)", nodeName, sysName);
         return strdup(platformName);
 }
 
@@ -608,34 +608,24 @@ static char **ParseFileName(char *name, int *count)
         char **fileNames, *tmp, *token;
         char delimiterString[3] = { FILENAME_DELIMITER, '\n', '\0' };
         int i = 0;
+        int capacity = 1;
 
-        *count = 0;
-        tmp = name;
-
-        /* pass one */
-        /* if something there, count the first item */
-        if (*tmp != '\0') {
-                (*count)++;
-        }
-        /* count the rest of the filenames */
-        while (*tmp != '\0') {
-                if (*tmp == FILENAME_DELIMITER) {
-                        (*count)++;
+        for (tmp = name; *tmp != '\0'; tmp++) {
+                if (*tmp == FILENAME_DELIMITER || *tmp == '\n') {
+                        capacity++;
                 }
-                tmp++;
         }
 
-        fileNames = (char **)malloc((*count) * sizeof(char **));
+        fileNames = (char **)malloc((size_t)capacity * sizeof(char *));
         if (fileNames == NULL)
                 ERR("out of memory");
 
-        /* pass two */
         token = strtok(name, delimiterString);
         while (token != NULL) {
-                fileNames[i] = token;
+                fileNames[i++] = token;
                 token = strtok(NULL, delimiterString);
-                i++;
         }
+        *count = i;
         return (fileNames);
 }
 
@@ -661,6 +651,8 @@ void GetTestFileName(char *testFileName, IOR_param_t * test)
                 strcpy(initialTestFileName, tmpString);
         }
         fileNames = ParseFileName(initialTestFileName, &count);
+        if (count <= 0)
+                ERR("no test file name specified");
         if (count > 1 && test->uniqueDir == TRUE)
                 ERR("cannot use multiple file names with unique directories");
         if (test->filePerProc) {
@@ -1345,10 +1337,13 @@ static void TestIoSys(IOR_test_t *test)
                 if ((params->readFile || params->checkRead ) && !test_time_elapsed(params, startTime)) {
                         /* check for stonewall */
                         if(params->stoneWallingStatusFile){
-                          params->stoneWallingWearOutIterations = ReadStoneWallingIterations(params->stoneWallingStatusFile, params->testComm);
-                          if(params->stoneWallingWearOutIterations == -1 && rank == 0){
-                            WARN("Could not read back the stonewalling status from the file!");
+                          int64_t iterations = ReadStoneWallingIterations(params->stoneWallingStatusFile, params->testComm);
+                          if(iterations < 0){
+                            if(rank == 0)
+                              WARN("Could not read back the stonewalling status from the file!");
                             params->stoneWallingWearOutIterations = 0;
+                          }else{
+                            params->stoneWallingWearOutIterations = (uint64_t) iterations;
                           }
                           ior_set_xfer_hints(params);
                         }
@@ -1513,6 +1508,8 @@ static void ValidateTests(IOR_param_t * test, MPI_Comm com)
         IOR_param_t defaults;
         init_IOR_Param_t(&defaults, com);
 
+        if (test->testFileName == NULL || test->testFileName[0] == '\0')
+                ERR("test file name must not be empty");
         if (test->memoryAlign != 0) {
           uint64_t pageSize = (uint64_t) sysconf(_SC_PAGESIZE);
           if (test->memoryAlign & (test->memoryAlign - 1))
@@ -1861,7 +1858,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
         IOR_offset_t dataMoved = 0;     /* for data rate calculation */
         double startForStonewall;
         int hitStonewall;
-        IOR_offset_t i, j;
+        IOR_offset_t i, j = 0;
         IOR_point_t *point = ((access == WRITE) || (access == WRITECHECK)) ?
                              &results->write : &results->read;
 
@@ -1870,8 +1867,8 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
 
         //  offsetArray = GetOffsetArraySequential(test, pretendRank);
 
-        IOR_offset_t offsets;
-        IOR_offset_t * offsets_rnd;
+        IOR_offset_t offsets = 0;
+        IOR_offset_t * offsets_rnd = NULL;
         if (test->randomOffset == 1) {
           offsets_rnd = GetOffsetArrayRandom(test, pretendRank, & offsets);
         }else{
@@ -1936,7 +1933,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
         }
         do{ // to ensure the benchmark runs a certain time
           for (i = 0; i < test->segmentCount && !hitStonewall; i++) {
-            IOR_offset_t offset;
+            IOR_offset_t offset = 0;
             if(randomPrefillBuffer && test->deadlineForStonewalling != 0){
               // prefill the whole segment with data, this needs to be done collectively
               double t_start = GetTimeStamp();
@@ -2027,7 +2024,7 @@ static IOR_offset_t WriteOrRead(IOR_param_t *test, int rep, IOR_results_t *resul
               i++;
             }
             for ( ; pairCnt < point->pairs_accessed; i++) {
-              IOR_offset_t offset;
+              IOR_offset_t offset = 0;
               if(i == test->segmentCount) i = 0; // wrap over, necessary to deal with minTimeDuration
               if (test->randomOffset == 2){
                   size_t sizerand = test->fileSizeForRead; 

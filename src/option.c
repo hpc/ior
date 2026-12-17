@@ -146,7 +146,7 @@ static void print_help_section(option_help * args, option_value_type type, char 
 
       pos += print_value(o);
       if(o->help != NULL){
-        for(int i = 0 ; i < (30 - pos); i++){
+        for(int i = pos; i < 30; i++){
           printf(" ");
         }
         printf("%s", o->help);
@@ -218,21 +218,20 @@ static void print_current_option_section(option_help * args, option_value_type t
   option_help * o;
   for(o = args; o->shortVar != 0 || o->longVar != 0 ; o++){
     if (o->arg == type){
-      int pos = 0;
       if (o->arg == OPTION_FLAG && (*(int*)o->variable) == 0){
         continue;
       }
       printf("\t");
 
       if(o->shortVar != 0 && o->longVar != 0){
-        pos += printf("%s", o->longVar);
+        printf("%s", o->longVar);
       }else if(o->shortVar != 0){
-        pos += printf("%c", o->shortVar);
+        printf("%c", o->shortVar);
       }else if(o->longVar != 0){
-        pos += printf("%s", o->longVar);
+        printf("%s", o->longVar);
       }
 
-      pos += print_option_value(o);
+      print_option_value(o);
       printf("\n");
     }
   }
@@ -247,30 +246,34 @@ void option_print_current(option_help * args){
 
 static void option_parse_token(char ** argv, int * flag_parsed_next, int * requiredArgsSeen, options_all_t * opt_all, int * error, int * print_help){
   char * txt = argv[0];
-  char * arg = strstr(txt, "=");
+  char * equal = strstr(txt, "=");
+  char * arg = NULL;
 
   int replaced_equal = 0;
-  int i = 0;
-  if(arg != NULL){
-    arg[0] = 0;
+  if(equal != NULL){
+    equal[0] = 0;
     replaced_equal = 1;
 
     // Check empty value
-    arg = (arg[1] == 0) ? NULL : arg + 1;
+    arg = (equal[1] == 0) ? NULL : equal + 1;
   }
   *flag_parsed_next = 0;
 
   // just skip over the first dash so we don't have to handle it everywhere below
   if(txt[0] != '-'){
       *error = 1;
+      if(replaced_equal){
+        equal[0] = '=';
+      }
       return;
   }
   txt++;
   int parsed = 0;
-  
+  size_t txt_len = strlen(txt);
+
   // printf("Parsing: %s : %s\n", txt, arg);
   // support groups of multiple flags like -vvv or -vq
-  for(int flag_index = 0; flag_index < strlen(txt); ++flag_index){
+  for(size_t flag_index = 0; flag_index < txt_len; ++flag_index){
     // don't loop looking for multiple flags if we already processed a long option
     if(txt[flag_index] == '=' || (txt[0] == '-' && flag_index > 0))
         break;
@@ -306,7 +309,6 @@ static void option_parse_token(char ** argv, int * flag_parsed_next, int * requi
                   arg = & txt[1];
                 }else{
                   // simply take the next value as argument
-                  i++;
                   arg = argv[1];
                   *flag_parsed_next = 1;
                 }
@@ -367,9 +369,6 @@ static void option_parse_token(char ** argv, int * flag_parsed_next, int * requi
               }
             }
           }
-          if(replaced_equal){
-            arg[-1] = '=';
-          }
 
           if(o->arg == OPTION_REQUIRED_ARGUMENT){
             (*requiredArgsSeen)++;
@@ -380,8 +379,11 @@ static void option_parse_token(char ** argv, int * flag_parsed_next, int * requi
       }
     }
   }
+  if(replaced_equal){
+    equal[0] = '=';
+  }
   if(parsed) return;
-  
+
   if(strcmp(txt, "h") == 0 || strcmp(txt, "-help") == 0){
     *print_help = 1;
   }else{
@@ -423,6 +425,7 @@ int option_parse(int argc, char ** argv, options_all_t * opt_all){
   int requiredArgsNeeded = 0;
   int i;
   int printhelp = 0;
+  int usage_error = 0;
 
   for(int m = 0; m < opt_all->module_count; m++ ){
     option_help * args = opt_all->modules[m].options;
@@ -447,15 +450,15 @@ int option_parse(int argc, char ** argv, options_all_t * opt_all){
 
   if( requiredArgsSeen != requiredArgsNeeded ){
     printf("Error: Missing some required arguments\n\n");
-    printhelp = 1;
+    usage_error = 1;
   }
 
   if(error != 0){
     printf("Invalid options\n");
-    printhelp = 1;
+    usage_error = 1;
   }
 
-  if(printhelp == 1){
+  if(printhelp || usage_error){
     printf("Synopsis %s\n", argv[0]);
     for(int m = 0; m < opt_all->module_count; m++ ){
       option_help * args = opt_all->modules[m].options;
@@ -466,7 +469,7 @@ int option_parse(int argc, char ** argv, options_all_t * opt_all){
       }
       option_print_help(args);
     }
-    exit(EXIT_FAILURE);
+    exit(usage_error ? EXIT_FAILURE : EXIT_SUCCESS);
   }
 
   return i;

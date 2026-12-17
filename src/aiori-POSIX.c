@@ -499,7 +499,6 @@ void lustre_disable_file_locks(const int fd) {
 aiori_fd_t *POSIX_Create(char *testFileName, int flags, aiori_mod_opt_t * param)
 {
         int fd_oflag = O_BINARY;
-        int fd_mode;
         int mode = 0664;
         posix_fd * pfd = safeMalloc(sizeof(posix_fd));
         posix_options_t * o = (posix_options_t*) param;
@@ -530,7 +529,7 @@ aiori_fd_t *POSIX_Create(char *testFileName, int flags, aiori_mod_opt_t * param)
                 } else {
 
                         fd_oflag |= O_CREAT | O_EXCL | O_RDWR;
-                        fd_mode = S_IRWXU;
+                        int fd_mode = S_IRWXU;
                         if(o->lustre_set_pool){
                                 pfd->fd = llapi_file_open_pool(testFileName, fd_oflag, fd_mode, o->lustre_stripe_size, 
                                                                o->lustre_start_ost, o->lustre_stripe_count, 0,
@@ -738,7 +737,9 @@ static IOR_offset_t POSIX_Xfer(int access, aiori_fd_t *file, IOR_size_t * buffer
         /* seek to offset */
         if (lseek64(fd, offset, SEEK_SET) == -1)
                 ERRF("lseek64(%d, %lld, SEEK_SET) failed", fd, offset);
+#ifdef HAVE_GPU_DIRECT
         off_t mem_offset = 0;
+#endif
 
         if(o->range_locks){
           struct flock lck = {
@@ -781,7 +782,7 @@ static IOR_offset_t POSIX_Xfer(int access, aiori_fd_t *file, IOR_size_t * buffer
                         }
 #endif
                         if (hints->fsyncPerWrite == TRUE){
-                          POSIX_Fsync((aiori_fd_t*) &fd, param);
+                          POSIX_Fsync(file, param);
                         }
                 } else {        /* READ or CHECK */
                         if (verbose >= VERBOSE_4) {
@@ -837,7 +838,9 @@ static IOR_offset_t POSIX_Xfer(int access, aiori_fd_t *file, IOR_size_t * buffer
                 assert(rc <= remaining);
                 remaining -= rc;
                 ptr += rc;
+#ifdef HAVE_GPU_DIRECT
                 mem_offset += rc;
+#endif
                 xferRetries++;
         }
         if(o->range_locks){
@@ -861,6 +864,9 @@ static IOR_offset_t POSIX_Xfer(int access, aiori_fd_t *file, IOR_size_t * buffer
 
 void POSIX_Fsync(aiori_fd_t *afd, aiori_mod_opt_t * param)
 {
+    (void) param;
+    if(hints->dryRun)
+      return;
     int fd = ((posix_fd*) afd)->fd;
     if (fsync(fd) != 0)
         WARNF("fsync(%d) failed", fd);
@@ -883,9 +889,9 @@ void POSIX_Close(aiori_fd_t *afd, aiori_mod_opt_t * param)
 {
         if(hints->dryRun)
           return;
-        posix_options_t * o = (posix_options_t*) param;
         int fd = ((posix_fd*) afd)->fd;
 #ifdef HAVE_GPU_DIRECT
+        posix_options_t * o = (posix_options_t*) param;
         if(o->gpuDirect && ((posix_fd*) afd)->gpu_file_registered){
           gpu_io_deregister_fd(& ((posix_fd*) afd)->gpu_file);
         }
@@ -927,7 +933,7 @@ IOR_offset_t POSIX_GetFileSize(aiori_mod_opt_t * test, char *testFileName)
         if(hints->dryRun)
           return 0;
         struct stat stat_buf;
-        IOR_offset_t aggFileSizeFromStat, tmpMin, tmpMax, tmpSum;
+        IOR_offset_t aggFileSizeFromStat;
 
         if (stat(testFileName, &stat_buf) != 0) {
                 ERRF("stat(\"%s\", ...) failed", testFileName);

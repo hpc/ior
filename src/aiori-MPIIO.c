@@ -279,7 +279,8 @@ static aiori_fd_t *MPIIO_Open(char *testFileName, int flags, aiori_mod_opt_t * m
                 /* Create in-memory datatype */
                 /* Preserve the aligned datatype and describe odd transfers in bytes. */
                 int byteTransfer = hints->transferSize % sizeof(IOR_size_t) != 0;
-                IOR_offset_t count = byteTransfer ? hints->transferSize : hints->transferSize / sizeof(IOR_size_t);
+                IOR_offset_t count = byteTransfer ? hints->transferSize
+                    : (IOR_offset_t)(hints->transferSize / (IOR_offset_t)sizeof(IOR_size_t));
                 if (count > INT_MAX)
                         ERR("file-view transfer size exceeds MPI datatype count limit");
                 MPI_CHECK(MPI_Type_contiguous(count, byteTransfer ? MPI_BYTE : MPI_LONG_LONG_INT, & mfd->contigType), "cannot create contiguous datatype");
@@ -434,9 +435,9 @@ static IOR_offset_t MPIIO_Xfer(int access, aiori_fd_t * fdp, IOR_size_t * buffer
          *                                MPI_Datatype, MPI_Status *);
          */
         MPI_Status status;
-        MPI_Count elementsAccessed;
-        MPI_Count elementSize;
-        IOR_offset_t xferBytes, expectedBytes;
+        MPI_Count elementsAccessed = 0;
+        MPI_Count elementSize = 0;
+        IOR_offset_t xferBytes = -1, expectedBytes = 0;
         int retryAccess = 1, xferRetries = 0;
 
         /* point functions to appropriate MPIIO calls */
@@ -474,8 +475,7 @@ static IOR_offset_t MPIIO_Xfer(int access, aiori_fd_t * fdp, IOR_size_t * buffer
                         if (SeekOffset(mfd->fd, offset, module_options) <
                             0) {
                                 /* if unsuccessful */
-                                length = -1;
-                                retryAccess = 0; // don't retry
+                                return -1;
                         } else {
         
                                 /*
@@ -544,19 +544,19 @@ static IOR_offset_t MPIIO_Xfer(int access, aiori_fd_t * fdp, IOR_size_t * buffer
                                 if (SeekOffset
                                     (mfd->fd, offset, module_options) < 0) {
                                         /* if unsuccessful */
-                                        length = -1;
-                                } else {
-                                        /* shared, collective call */
-                                        /*
-                                         * this needs to be properly implemented:
-                                         *
-                                         *   MPI_CHECK(Access_ordered(fd.MPIIO, buffer, length,
-                                         *                            MPI_BYTE, &status),
-                                         *             "cannot access shared, collective");
-                                         */
-                                        fprintf(stdout,
-                                                "useSharedFilePointer not implemented\n");
+                                        return -1;
                                 }
+                                /* shared, collective call */
+                                /*
+                                 * this needs to be properly implemented:
+                                 *
+                                 *   MPI_CHECK(Access_ordered(fd.MPIIO, buffer, length,
+                                 *                            MPI_BYTE, &status),
+                                 *             "cannot access shared, collective");
+                                 */
+                                fprintf(stdout,
+                                        "useSharedFilePointer not implemented\n");
+                                return -1;
                         } else {
                                 if (hints->collective) {
                                         /* explicit, collective call */
@@ -613,7 +613,7 @@ static IOR_offset_t MPIIO_Xfer(int access, aiori_fd_t * fdp, IOR_size_t * buffer
  */
 static void MPIIO_Fsync(aiori_fd_t *fdp, aiori_mod_opt_t * module_options)
 {
-  mpiio_options_t * param = (mpiio_options_t*) module_options;
+  (void) module_options;
   if(hints->dryRun)
     return;
   mpiio_fd_t * mfd = (mpiio_fd_t*) fdp;
@@ -647,7 +647,7 @@ static void MPIIO_Close(aiori_fd_t *fdp, aiori_mod_opt_t * module_options)
  */
 void MPIIO_Delete(char *testFileName, aiori_mod_opt_t * module_options)
 {
-  mpiio_options_t * param = (mpiio_options_t*) module_options;
+  (void) module_options;
   if(hints->dryRun)
     return;
   MPI_File_delete(testFileName, (MPI_Info) MPI_INFO_NULL);
@@ -716,7 +716,7 @@ IOR_offset_t MPIIO_GetFileSize(aiori_mod_opt_t * module_options, char *testFileN
         mpiio_options_t * test = (mpiio_options_t*) module_options;
         if(hints->dryRun)
           return 0;
-        IOR_offset_t aggFileSizeFromStat, tmpMin, tmpMax, tmpSum;
+        IOR_offset_t aggFileSizeFromStat;
         MPI_File fd;
         MPI_Info mpiHints = MPI_INFO_NULL;
 
