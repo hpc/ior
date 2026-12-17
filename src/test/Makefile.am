@@ -6,6 +6,10 @@ if USE_NCMPI_AIORI
 LDADD += -lpnetcdf
 endif
 
+if USE_S3_CURL_AIORI
+LDADD += -lcurl -lcrypto
+endif
+
 # Add test here
 TESTS = testlib testexample testrand testmdtestoutput test-summary-output.sh test-ior-exit.sh test-mdtest-summary.sh test-csv-output.sh test-byte-transfers.sh test-mmap-options.sh test-mmap-file-size.sh test-directives.sh testdirectivevalues testtestcopy test-script-inheritance.sh test-packet-type-output.sh test-random-permutation.sh
 check_PROGRAMS = testlib testexample testrand testsummary testmdtestoutput testdirectivevalues testtestcopy

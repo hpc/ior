@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IOR Random Permutation Test Suite</title>
+<style>
+:root { --bg:#f8fafc; --card:#ffffff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --pass:#15803d; --fail:#b91c1c; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; line-height:1.5; }
+main { max-width: 1180px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { margin: 0 0 0.25rem; font-size: 2rem; letter-spacing: -0.02em; }
+h2 { margin: 2rem 0 0.75rem; font-size: 1.35rem; }
+h3 { margin: 1.5rem 0 0.5rem; font-size: 1.05rem; }
+p { margin: 0.5rem 0; }
+code { background: #eef2f7; padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.92em; }
+.meta { color: var(--muted); font-size: 0.88rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.25rem; box-shadow: 0 1px 2px rgba(15,23,42,0.04); margin: 1rem 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin: 1.25rem 0; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem 1rem; }
+.stat .num { font-size: 1.55rem; font-weight: 700; }
+.stat .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 0.75rem 0 1rem; font-size: 0.9rem; }
+th, td { padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: #f1f5f9; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge { display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+.pass { background: #dcfce7; color: var(--pass); }
+.fail { background: #fee2e2; color: var(--fail); }
+.warn { background: #fef3c7; color: #92400e; }
+.chart { margin: 0.5rem 0 1.25rem; }
+.chart-row { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0.75rem; align-items: center; margin: 0.35rem 0; }
+.chart-label { font-weight: 600; font-size: 0.88rem; }
+.chart-track { background: #eef2f7; border-radius: 6px; height: 1.55rem; position: relative; overflow: hidden; }
+.chart-bar { height: 100%; display: flex; align-items: center; padding-left: 0.5rem; color: white; font-size: 0.78rem; font-weight: 600; white-space: nowrap; min-width: max-content; }
+.findings li { margin: 0.35rem 0; }
+.note { color: var(--muted); font-size: 0.86rem; }
+footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.82rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>IOR Random Permutation Test Suite</h1>
+<p class="meta">Generated 2026-12-16 18:58:20 UTC &middot; Repository: <code>random-permutations @ 1fefeaa (working tree modified)</code><br>Platform: Linux-7.0.0-48-generic-x86_64-with-glibc2.43 &middot; CPU: AMD Ryzen 9 7900X3D 12-Core Processor<br>Compiler: x86_64-conda-linux-gnu-cc (conda-forge gcc 16.2.0-8) 16.2.0 (/tmp/opencode/ior-env/bin/mpicc) &middot; Suite runtime: 15.04 s</p>
+<p class="meta">Exercises the <code>lfsr</code>, <code>keyed</code> (bit-mixer), and <code>feistel</code> (SipHash-2-4) permutations exposed by <code>--random-permutation</code> for <code>-z -z -z</code>.</p>
+<div class="cards">
+<div class="stat"><div class="num">15 / 15</div><div class="label">Deterministic tests passed</div></div>
+<div class="stat"><div class="num">15,360,000</div><div class="label">Blocks in large-sequence analysis</div></div>
+<div class="stat"><div class="num">3</div><div class="label">Permutation algorithms</div></div>
+<div class="stat"><div class="num">%.2f s</div><div class="label">Suite runtime</div></div>
+</div>
+<p><span class="badge pass">PASS</span> All deterministic correctness tests passed.</p>
+<h2>1. Deterministic correctness tests</h2>
+<table><thead><tr><th>Test</th><th>Result</th><th>Detail</th></tr></thead><tbody>
+<tr><td><code>empty_range_lfsr</code></td><td><span class="badge pass">PASS</span></td><td>empty range returns UINT64_MAX</td></tr>
+<tr><td><code>permutation_lfsr</code></td><td><span class="badge pass">PASS</span></td><td>all blocks once and restartable</td></tr>
+<tr><td><code>reproducibility_lfsr</code></td><td><span class="badge pass">PASS</span></td><td>same seed gives same first 1000 offsets</td></tr>
+<tr><td><code>restart_lfsr</code></td><td><span class="badge pass">PASS</span></td><td>next period is a new permutation, same-position overlap=1</td></tr>
+<tr><td><code>empty_range_keyed</code></td><td><span class="badge pass">PASS</span></td><td>empty range returns UINT64_MAX</td></tr>
+<tr><td><code>permutation_keyed</code></td><td><span class="badge pass">PASS</span></td><td>all blocks once and restartable</td></tr>
+<tr><td><code>reproducibility_keyed</code></td><td><span class="badge pass">PASS</span></td><td>same seed gives same first 1000 offsets</td></tr>
+<tr><td><code>restart_keyed</code></td><td><span class="badge pass">PASS</span></td><td>next period is a new permutation, same-position overlap=0</td></tr>
+<tr><td><code>empty_range_feistel</code></td><td><span class="badge pass">PASS</span></td><td>empty range returns UINT64_MAX</td></tr>
+<tr><td><code>permutation_feistel</code></td><td><span class="badge pass">PASS</span></td><td>all blocks once and restartable</td></tr>
+<tr><td><code>reproducibility_feistel</code></td><td><span class="badge pass">PASS</span></td><td>same seed gives same first 1000 offsets</td></tr>
+<tr><td><code>restart_feistel</code></td><td><span class="badge pass">PASS</span></td><td>next period is a new permutation, same-position overlap=2</td></tr>
+<tr><td><code>large_sequence_lfsr</code></td><td><span class="badge pass">PASS</span></td><td>full range [0,15360000) is a permutation</td></tr>
+<tr><td><code>large_sequence_keyed</code></td><td><span class="badge pass">PASS</span></td><td>full range [0,15360000) is a permutation</td></tr>
+<tr><td><code>large_sequence_feistel</code></td><td><span class="badge pass">PASS</span></td><td>full range [0,15360000) is a permutation</td></tr>
+</tbody></table>
+<h2>2. Performance benchmarks</h2>
+<p class="note">Nanoseconds per operation measured with <code>CLOCK_MONOTONIC</code>. <code>init</code> is averaged over 1,000 range initializations; <code>step</code> and <code>at</code> use 5 repetitions of 1,000,000 operations, shown as mean &plusmn; sample standard deviation. <code>at</code> is omitted for LFSR because its public <code>u_perm_range_at()</code> wrapper walks the legacy state.</p>
+<table><thead><tr><th>Algorithm</th><th class="num">Blocks</th><th class="num">init (ns)</th><th class="num">step mean &plusmn; sd (ns)</th><th class="num">at mean &plusmn; sd (ns)</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">1,024</td><td class="num">42.00</td><td class="num">4.004 &plusmn; 0.024</td><td class="num">&mdash;</td></tr>
+<tr><td>lfsr</td><td class="num">1,048,576</td><td class="num">42.01</td><td class="num">3.936 &plusmn; 0.015</td><td class="num">&mdash;</td></tr>
+<tr><td>lfsr</td><td class="num">1,048,577</td><td class="num">45.18</td><td class="num">3.931 &plusmn; 0.009</td><td class="num">&mdash;</td></tr>
+<tr><td>lfsr</td><td class="num">15,360,000</td><td class="num">50.67</td><td class="num">9.893 &plusmn; 0.021</td><td class="num">&mdash;</td></tr>
+<tr><td>keyed</td><td class="num">1,024</td><td class="num">19.97</td><td class="num">2.845 &plusmn; 0.012</td><td class="num">3.199 &plusmn; 0.011</td></tr>
+<tr><td>keyed</td><td class="num">1,048,576</td><td class="num">21.55</td><td class="num">2.861 &plusmn; 0.043</td><td class="num">3.206 &plusmn; 0.007</td></tr>
+<tr><td>keyed</td><td class="num">1,048,577</td><td class="num">21.42</td><td class="num">15.231 &plusmn; 0.059</td><td class="num">15.726 &plusmn; 0.072</td></tr>
+<tr><td>keyed</td><td class="num">15,360,000</td><td class="num">22.11</td><td class="num">4.057 &plusmn; 0.036</td><td class="num">4.314 &plusmn; 0.020</td></tr>
+<tr><td>feistel</td><td class="num">1,024</td><td class="num">19.92</td><td class="num">72.810 &plusmn; 0.181</td><td class="num">74.330 &plusmn; 0.151</td></tr>
+<tr><td>feistel</td><td class="num">1,048,576</td><td class="num">22.63</td><td class="num">72.717 &plusmn; 0.345</td><td class="num">74.027 &plusmn; 0.288</td></tr>
+<tr><td>feistel</td><td class="num">1,048,577</td><td class="num">22.79</td><td class="num">151.858 &plusmn; 0.323</td><td class="num">152.691 &plusmn; 0.461</td></tr>
+<tr><td>feistel</td><td class="num">15,360,000</td><td class="num">23.85</td><td class="num">80.818 &plusmn; 1.199</td><td class="num">81.339 &plusmn; 0.147</td></tr>
+</tbody></table>
+<h3>Step cost by range size</h3>
+<div class="card chart">
+<div class="chart-label" style="margin-top:0.5rem">1,024 blocks</div>
+<div class="chart-row"><div class="chart-label">lfsr</div><div class="chart-track"><div class="chart-bar" style="width:5.50%;background:#d97706">4.00 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">keyed</div><div class="chart-track"><div class="chart-bar" style="width:3.91%;background:#2563eb">2.85 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">feistel</div><div class="chart-track"><div class="chart-bar" style="width:100.00%;background:#059669">72.81 ns/step</div></div></div>
+<div class="chart-label" style="margin-top:0.5rem">1,048,576 blocks</div>
+<div class="chart-row"><div class="chart-label">lfsr</div><div class="chart-track"><div class="chart-bar" style="width:5.41%;background:#d97706">3.94 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">keyed</div><div class="chart-track"><div class="chart-bar" style="width:3.93%;background:#2563eb">2.86 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">feistel</div><div class="chart-track"><div class="chart-bar" style="width:100.00%;background:#059669">72.72 ns/step</div></div></div>
+<div class="chart-label" style="margin-top:0.5rem">1,048,577 blocks</div>
+<div class="chart-row"><div class="chart-label">lfsr</div><div class="chart-track"><div class="chart-bar" style="width:2.59%;background:#d97706">3.93 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">keyed</div><div class="chart-track"><div class="chart-bar" style="width:10.03%;background:#2563eb">15.23 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">feistel</div><div class="chart-track"><div class="chart-bar" style="width:100.00%;background:#059669">151.86 ns/step</div></div></div>
+<div class="chart-label" style="margin-top:0.5rem">15,360,000 blocks</div>
+<div class="chart-row"><div class="chart-label">lfsr</div><div class="chart-track"><div class="chart-bar" style="width:12.24%;background:#d97706">9.89 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">keyed</div><div class="chart-track"><div class="chart-bar" style="width:5.02%;background:#2563eb">4.06 ns/step</div></div></div>
+<div class="chart-row"><div class="chart-label">feistel</div><div class="chart-track"><div class="chart-bar" style="width:100.00%;background:#059669">80.82 ns/step</div></div></div>
+</div>
+<p class="note"><code>1,048,577 = 2^20 + 1</code> is deliberately just above a power of two: cycle walking makes the keyed and Feistel permutations more expensive there than at <code>2^20</code> or at the IO500-sized range.</p>
+<h2>3. Repetition, seeding, and small-range collisions</h2>
+<p class="note">Reproducibility and restart behavior are covered by the deterministic tests above. Seed-flip sensitivity below compares the first 64 outputs after flipping each of the 64 bits of seed 42 at 1,000,000 blocks (4,096 comparisons per algorithm).</p>
+<table><thead><tr><th>Algorithm</th><th class="num">Matching offsets after seed-bit flips</th><th class="num">Max matches in one pair</th><th class="num">Expected random matches</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">0 / 4096</td><td class="num">0</td><td class="num">0.0041</td></tr>
+<tr><td>keyed</td><td class="num">0 / 4096</td><td class="num">0</td><td class="num">0.0041</td></tr>
+<tr><td>feistel</td><td class="num">0 / 4096</td><td class="num">0</td><td class="num">0.0041</td></tr>
+</tbody></table>
+<h3>Small-range collision test</h3>
+<p class="note">4,096 distinct seeds were used and the full order of each permutation was hashed to count identical permutations.</p>
+<table><thead><tr><th>Algorithm</th><th class="num">Blocks</th><th class="num">Unique orders</th><th class="num">Seeds with duplicate order</th><th class="num">Duplicate-order pairs</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">256</td><td class="num">128</td><td class="num">3968</td><td class="num">65665</td></tr>
+<tr><td>lfsr</td><td class="num">1,000</td><td class="num">4096</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td>lfsr</td><td class="num">1,024</td><td class="num">511</td><td class="num">3585</td><td class="num">16208</td></tr>
+<tr><td>keyed</td><td class="num">256</td><td class="num">3962</td><td class="num">134</td><td class="num">136</td></tr>
+<tr><td>keyed</td><td class="num">1,000</td><td class="num">4086</td><td class="num">10</td><td class="num">10</td></tr>
+<tr><td>keyed</td><td class="num">1,024</td><td class="num">4086</td><td class="num">10</td><td class="num">10</td></tr>
+<tr><td>feistel</td><td class="num">256</td><td class="num">4096</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td>feistel</td><td class="num">1,000</td><td class="num">4096</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td>feistel</td><td class="num">1,024</td><td class="num">4096</td><td class="num">0</td><td class="num">0</td></tr>
+</tbody></table>
+<h3>Period-to-period repetition (statistical)</h3>
+<p class="note">Two consecutive periods were generated from the same range; the number of same-position matches was counted over many seeds. Two independent uniform permutations have ~Poisson(1) same-position matches (mean 1; probabilities 0.368, 0.368, 0.184, 0.080 for 0, 1, 2, 3+ matches). Goodness-of-fit uses those four bins (df=3).</p>
+<table><thead><tr><th>Algorithm</th><th class="num">Blocks</th><th class="num">Seeds</th><th class="num">Mean matches</th><th class="num">Max matches</th><th class="num">chi-square</th><th class="num">p-value</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">1,024</td><td class="num">2048</td><td class="num">2.9980</td><td class="num">1024</td><td class="num">3497.41</td><td class="num">0.000e+00</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>lfsr</td><td class="num">16,384</td><td class="num">256</td><td class="num">1.0000</td><td class="num">1</td><td class="num">439.88</td><td class="num">5.080e-95</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>lfsr</td><td class="num">100,000</td><td class="num">256</td><td class="num">1.8711</td><td class="num">292</td><td class="num">25.29</td><td class="num">1.342e-05</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>keyed</td><td class="num">1,024</td><td class="num">2048</td><td class="num">1.0732</td><td class="num">32</td><td class="num">1787.53</td><td class="num">0.000e+00</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>keyed</td><td class="num">16,384</td><td class="num">256</td><td class="num">0.8984</td><td class="num">14</td><td class="num">210.50</td><td class="num">2.269e-45</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>keyed</td><td class="num">100,000</td><td class="num">256</td><td class="num">1.0898</td><td class="num">14</td><td class="num">49.08</td><td class="num">1.256e-10</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>feistel</td><td class="num">1,024</td><td class="num">2048</td><td class="num">1.0049</td><td class="num">6</td><td class="num">9.07</td><td class="num">0.02836</td><td><span class="badge pass">consistent with Poisson(1)</span></td></tr>
+<tr><td>feistel</td><td class="num">16,384</td><td class="num">256</td><td class="num">1.1484</td><td class="num">6</td><td class="num">6.69</td><td class="num">0.08257</td><td><span class="badge pass">consistent with Poisson(1)</span></td></tr>
+<tr><td>feistel</td><td class="num">100,000</td><td class="num">256</td><td class="num">1.0273</td><td class="num">6</td><td class="num">5.78</td><td class="num">0.1229</td><td><span class="badge pass">consistent with Poisson(1)</span></td></tr>
+</tbody></table>
+<div class="card"><ul class="findings">
+<li><strong>Keyed bit-mixer:</strong> uses only <code>k</code> bits from each key half, so its key space for <code>2^k</code> blocks is about <code>2^(2k)</code> orders. At small <code>N</code> (e.g. 256 blocks, <code>k=8</code>) collisions among 4,096 seeds are expected and observed; they become rare at 1,024 blocks and negligible at large IO500-sized ranges (<code>k=24</code> gives roughly 48 key bits).</li>
+<li><strong>LFSR:</strong> has very low seed diversity at exact powers of two: a power-of-two range consists of one maximal-length LFSR whose state is <code>bits</code> wide, giving at most <code>2^(k-1)</code> nonzero odd starting states. The collision test shows this condition directly; this is a limitation of the legacy LFSR seeding at power-of-two block counts.</li>
+<li><strong>Feistel:</strong> showed no collisions in the small-range test. It uses the full key material from the 64-bit seed, at the cost of a higher per-offset operation count.</li>
+<li><strong>Period-to-period repetition:</strong> Feistel matches the Poisson(1) same-position overlap expectation at all three tested sizes. Keyed and LFSR reject it at all tested sizes: at power-of-two ranges the keyed overlap counts contain no odd values (an affine low-bit parity invariant), while LFSR restarts on a power-of-two range are mostly cyclic shifts with exactly one overlapping position (and 4 of 2,048 seeds repeated the identical period at 1,024 blocks). These are structural, not merely finite-sample, effects.</li>
+</ul></div>
+<h2>4. Large-sequence spacing and randomness</h2>
+<p class="note">Full-sequence analysis used 15,360,000 distinct blocks (60 GiB at 4 KiB blocks), seed <code>0x123456789abcdef0</code>. Every algorithm returned a complete permutation. Gaps are <code>|block_t - block_{t-1}|</code> in blocks. Random-permutation correlation expectation is 0 with standard deviation about <code>1/sqrt(N) = 0.000255</code>.</p>
+<table><thead><tr><th>Algorithm</th><th>Full range unique</th><th class="num">Mean gap (obs / random expected)</th><th class="num">Min gap</th><th class="num">corr(prev, current)</th><th class="num">Positive / negative gaps</th></tr></thead><tbody>
+<tr><td>lfsr</td><td>yes</td><td class="num">4882529.45 / 5120000.33</td><td class="num">1</td><td class="num">0.047214</td><td class="num">7681327 / 7678672</td></tr>
+<tr><td>keyed</td><td>yes</td><td class="num">5120711.93 / 5120000.33</td><td class="num">2</td><td class="num">-0.000220</td><td class="num">7680412 / 7679587</td></tr>
+<tr><td>feistel</td><td>yes</td><td class="num">5120976.08 / 5120000.33</td><td class="num">1</td><td class="num">-0.000299</td><td class="num">7680611 / 7679388</td></tr>
+</tbody></table>
+<h3>Spacing tails</h3>
+<p class="note">Observed count vs exact random-permutation expectation, with approximate z-score.</p>
+<table><thead><tr><th>Algorithm</th><th class="num">Gap &le; 1</th><th class="num">Gap &le; 8</th><th class="num">Gap &le; 64 (256 KiB)</th><th class="num">Gap &le; 1024 (4 MiB)</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">1 / 2.0 (z=-0.71)</td><td class="num">18 / 16.0 (z=+0.50)</td><td class="num">123 / 128.0 (z=-0.44)</td><td class="num">1992 / 2047.9 (z=-1.24)</td></tr>
+<tr><td>keyed</td><td class="num">0 / 2.0 (z=-1.41)</td><td class="num">13 / 16.0 (z=-0.75)</td><td class="num">142 / 128.0 (z=+1.24)</td><td class="num">2101 / 2047.9 (z=+1.17)</td></tr>
+<tr><td>feistel</td><td class="num">1 / 2.0 (z=-0.71)</td><td class="num">17 / 16.0 (z=+0.25)</td><td class="num">151 / 128.0 (z=+2.03)</td><td class="num">2062 / 2047.9 (z=+0.31)</td></tr>
+</tbody></table>
+<h3>Gap distribution chi-square (16 equal-probability bins, df=15)</h3>
+<p class="note">Full 15,360,000-block sequence compared with the exact random-permutation gap distribution.</p>
+<table><thead><tr><th>Algorithm</th><th class="num">chi-square</th><th class="num">p-value</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">432023.11</td><td class="num">0.000e+00</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>keyed</td><td class="num">18.80</td><td class="num">0.2229</td><td><span class="badge pass">consistent with random gaps</span></td></tr>
+<tr><td>feistel</td><td class="num">10.92</td><td class="num">0.7584</td><td><span class="badge pass">consistent with random gaps</span></td></tr>
+</tbody></table>
+<h3>Serial pair independence (8x8 joint grid, df=63)</h3>
+<p class="note">Consecutive blocks mapped to an 8x8 grid and compared with the uniform ordered-pair distribution.</p>
+<table><thead><tr><th>Algorithm</th><th class="num">chi-square</th><th class="num">p-value</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">4378799.77</td><td class="num">0.000e+00</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>keyed</td><td class="num">42.58</td><td class="num">0.9774</td><td><span class="badge pass">consistent with independence</span></td></tr>
+<tr><td>feistel</td><td class="num">52.03</td><td class="num">0.8366</td><td><span class="badge pass">consistent with independence</span></td></tr>
+</tbody></table>
+<h3>Correlation and rise/fall tests</h3>
+<p class="note">Approximate normal p-values: correlation <code>z = r*sqrt(N-2)</code>; rises/falls tested against Eulerian mean <code>(N-1)/2</code> and variance <code>(N+1)/12</code>.</p>
+<table><thead><tr><th>Algorithm</th><th class="num">lag-1 corr</th><th class="num">corr z</th><th class="num">corr p</th><th class="num">rise/fall z</th><th class="num">rise/fall p</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">0.047214</td><td class="num">+185.04</td><td class="num">0.000e+00</td><td class="num">+1.17</td><td class="num">0.2407</td></tr>
+<tr><td>keyed</td><td class="num">-0.000220</td><td class="num">-0.86</td><td class="num">0.3879</td><td class="num">+0.36</td><td class="num">0.7154</td></tr>
+<tr><td>feistel</td><td class="num">-0.000299</td><td class="num">-1.17</td><td class="num">0.2413</td><td class="num">+0.54</td><td class="num">0.5889</td></tr>
+</tbody></table>
+<h3>Uniformity of first 100,000 positions (64 bins, df=63)</h3>
+<table><thead><tr><th>Algorithm</th><th class="num">chi-square</th><th class="num">p-value</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">103.98</td><td class="num">0.000889505</td><td><span class="badge warn">rejected at p&lt;0.001</span></td></tr>
+<tr><td>keyed</td><td class="num">49.75</td><td class="num">0.887732</td><td><span class="badge pass">consistent with uniform</span></td></tr>
+<tr><td>feistel</td><td class="num">59.06</td><td class="num">0.61741</td><td><span class="badge pass">consistent with uniform</span></td></tr>
+</tbody></table>
+<h3>First output block distribution over 4,096 seeds (16 bins, df=15)</h3>
+<table><thead><tr><th>Algorithm</th><th class="num">chi-square</th><th class="num">p-value</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>lfsr</td><td class="num">7.93</td><td class="num">0.926571</td><td><span class="badge pass">consistent with uniform</span></td></tr>
+<tr><td>keyed</td><td class="num">23.77</td><td class="num">0.069182</td><td><span class="badge pass">consistent with uniform</span></td></tr>
+<tr><td>feistel</td><td class="num">15.60</td><td class="num">0.409014</td><td><span class="badge pass">consistent with uniform</span></td></tr>
+</tbody></table>
+<div class="card"><h3>Findings</h3><ul class="findings">
+<li><strong>Feistel</strong> passes the deterministic, seed-sensitivity, spacing-tail, gap-distribution, serial-pair, correlation, uniformity, seed-first-distribution, and period-overlap (Poisson) checks. It is the only tested algorithm consistent with random behavior across all these statistical tests and range sizes.</li>
+<li><strong>keyed bit-mixer</strong> passes the single-period 15,360,000-block spacing, gap-distribution, serial-pair, correlation, uniformity, and seed-first tests, and is fastest. Its lag-1 correlation is <code>-0.000220</code>. It fails the statistical period-overlap repetition test at all tested sizes (1,024, 16,384, 100,000 blocks), and on power-of-two ranges the overlap counts contain no odd values at all, reflecting a low-bit affine invariant of the mixer. It also has measurable small-range key-space collisions (see above), so its suitability depends on range size and key requirements.</li>
+<li><strong>lfsr</strong> is a valid permutation and reproducible, but is not statistically indistinguishable from random: lag-1 correlation is <code>0.047214</code> (vs ~0 for keyed/Feistel), its gap distribution, serial-pair grid, and sampled uniformity tests reject randomness, and its period-overlap test rejects Poisson(1), with structural cyclic-shift behavior and occasional identical consecutive periods on power-of-two ranges. It also has high small-power-of-two seed collisions as noted above. These are expected properties of the legacy LFSR.</li>
+<li>No finite statistical test can prove true randomness; this suite checks observable properties relevant to IOR's <code>-z -z -z</code> access pattern: complete coverage, reproducibility, seed sensitivity, no repeats in a period, local spacing, gap and serial-pair distributions, lag correlation, rise/fall balance, uniform bin occupancy, seed-first distribution, period-to-period overlap, and collisions across small ranges.</li>
+</ul></div>
+<footer>Generated by <code>test/random/run_suite.py</code>; no external resources or JavaScript are used.</footer>
+</main></body></html>

@@ -1,82 +1,81 @@
-[This is some help for building with experimental S3 support.]
+# S3 backend using libcurl and OpenSSL
 
+The `S3-curl` backend implements S3 object access over HTTP(S) using
+`libcurl` for transport and OpenSSL for AWS Signature Version 4 signing.
 
---- BUILDING
+## Building
 
-module load openmpi-gnu
+Install the development packages for libcurl and OpenSSL, then configure with
+`--with-S3-curl`:
 
+```sh
 ./bootstrap
-
-
-# configure must be able to find libaws4c, libxml2, libcurl, libcrypto, etc.
-# On some machines, the libxml2 include files are in:
-#
-#     /usr/include/libxml2
-#
-# which is not a standard include location, so we must define CPPFLAGS
-# to put that path in the include path. Do this:
-#
-#     setenv CPPFLAGS -I/usr/include/libxml2
-#     [or add "CPPFLAGS=-I/usr/include/libxml2" to the end of the configure command]
-#
-# Use the --with-aws4c=DIR to point to the path where your libaws4c library
-# sits.
-#
-# Use the --prefix=iorInstallDir to point to the path where you want IOR
-# to install all the files it builds during the "make" process.
-
-./configure --prefix=iorInstallDir --with-S3 [ --with-aws4c=DIR ]
-
-
-# Here is an example configure-command invocation, for building with the
-# S3-targeting extensions, which require access to additional libraries
-# mentioned above.  This will probably not work verbatim on your
-# installation, because libraries will be installed in different locations,
-# but it could help you to understand what is needed.
-
-./configure --prefix=`pwd`/installed \
-            --with-S3 \
-            --with-aws4c=`pwd`/aws4c \
-            LDFLAGS="-L/usr/lib64 -L`pwd`/libxml2-2.9.1/installed/lib" \
-            CFLAGS="-I`pwd`/libxml2-2.9.1/installed/include/libxml2"
-
-
-# 14-May-2015:
-# To change the target of the experiment, there is an #if block from line
-# 284-309. The "if" portion is activated by putting a 1 as the argument
-# instead of a 0. In that case, the experiment will use the four ECS nodes
-# directly, splitting the load up between all four.
-#
-# If the #if argument is 0, then the "#else" portion is executed. In this
-# case you can use the load balancer, haproxy.ccstar.lanl.gov, by using
-# the IP 10.143.0.1:80. If you want to use one of the ECS nodes directly
-# us the IP 10.140.0.[15-17]:9020.
-#
-# To specify the bucket where the experiment file(s) will go, you need
-# to set that with the "const char* bucket_name declaration. There are
-# a couple options at lines 207-208.
-
-
+./configure --with-S3-curl
 make
-make install
+```
 
+The backend is included in `make check` when configured with `--with-S3-curl`.
 
--- RUNNING  (various options ...)
+## Configuration
 
-# llogin -np 4
-msub -IX -l nodes=4:ppn=4,walltime=11:00:00
+Options are passed with the `--S3-curl.*` prefix:
 
+- `--S3-curl.bucket=NAME` — target bucket (default: `test-bucket`)
+- `--S3-curl.access-key=ID` — AWS access key ID
+- `--S3-curl.secret-key=KEY` — AWS secret access key
+- `--S3-curl.session-token=TOKEN` — optional AWS session token
+- `--S3-curl.region=REGION` — AWS region (default: `us-east-1`)
+- `--S3-curl.host=HOST[:PORT]` — S3 endpoint; an `http://` or `https://` prefix is accepted
+- `--S3-curl.use-ssl=0|1` — use HTTPS (default: true)
+- `--S3-curl.verify-ssl=0|1` — verify TLS certificates (default: true)
+- `--S3-curl.path-style=0|1` — use path-style bucket addressing (default: true)
+- `--S3-curl.timeout=SECONDS` — request timeout, 0 disables (default: 60)
+- `--S3-curl.part-size=SIZE` — multipart upload part size (default: `16m`; minimum `5m`)
 
+If access/secret keys, session token, region, or endpoint are omitted, the
+standard AWS environment variables are used:
 
-# For debugging, run on 1 node, -vvvv turns on detailed curl debugging
-mpirun -np 1 MY_INSTALL_DIR/bin/ior -a S3 -o test_`date +"%Y%m%d_%H%M%S"` -vvvv -t1k -b1k
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_SESSION_TOKEN`
+- `AWS_REGION` / `AWS_DEFAULT_REGION`
+- `AWS_ENDPOINT_URL_S3` / `AWS_ENDPOINT_URL`
 
-# this defaults the number of processors
-mpirun MY_INSTALL_DIRbin/ior -a S3 -C -o test_`date +"%Y%m%d_%H%M%S"`
+## Supported operations
 
-# this does one parallel run, putting a heavy load on the server [assumes bash]
-mpirun -npernode 8 MY_INSTALL_DIR/bin/ior -a S3_EMC -C -o test_`date +"%Y%m%d_%H%M%S"` \
- -b $(( 128 * 1024 * 1024 )) \
- -t $(( 128 * 1024 * 1024 )) \
- -i 1
+- Reads use HTTP `Range` requests, so arbitrary read offsets and shared-file
+  parallel reads are supported.
+- Writes use S3 multipart upload for sequential writes. The backend buffers up
+  to `--S3-curl.part-size` per open object and completes the upload on close.
+- `HEAD`/stat/access, object delete, and empty-object creation are supported.
+- Parallel multi-rank writes to a single shared object are rejected because S3
+  objects do not support random writes. Use file-per-process (`-F`) for
+  multi-rank write benchmarks.
 
+## Example
+
+```sh
+mpiexec -n 4 ./src/ior -a S3-curl -F -w -r -W -R -k \
+  --S3-curl.host=s3.example.com \
+  --S3-curl.bucket=ior-bench \
+  --S3-curl.region=us-east-1 \
+  --S3-curl.access-key="$AWS_ACCESS_KEY_ID" \
+  --S3-curl.secret-key="$AWS_SECRET_ACCESS_KEY" \
+  -b 64m -t 4m -o ior-test
+```
+
+For a local S3-compatible endpoint (for example MinIO) use
+`--S3-curl.host=127.0.0.1:9000 --S3-curl.use-ssl=0` and normally
+`--S3-curl.path-style=1`.
+
+## MinIO integration test
+
+`testing/test-s3-curl-minio.sh` starts a temporary MinIO server, creates a
+bucket with a signed request, and runs write/read/verify, multipart upload,
+random-offset range read, repeated-run, fsync, reordered-read, environment
+credential, option-validation, and shared-write rejection tests. Set
+`IOR_BIN` and `MINIO_BIN` if they are not in the default locations:
+
+```sh
+IOR_BIN=./src/ior MINIO_BIN=/path/to/minio ./testing/test-s3-curl-minio.sh
+```
