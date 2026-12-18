@@ -244,7 +244,36 @@ int verify_memory_pattern(uint64_t item, char * buffer, size_t bytes, int rand_s
                           ? random_packet_seed(item, rand_seed, pretendRank) : 0;
   unsigned incompressible_seed = (unsigned) rand_seed + pretendRank;
   const size_t size = bytes / 8;
-  for(size_t i=0; i < size; i++){
+  if (dataPacketType == DATA_INCOMPRESSIBLE) {
+    /* Every transfer holds the same rand_r() sequence except for one offset
+     * word per 4 KiB, so generate the expected words once and compare. */
+    static uint64_t *exp_buf = NULL;
+    static size_t exp_size = 0;
+    static int exp_seed, exp_rank;
+    uint64_t diff = 0;
+
+    if (exp_buf == NULL || exp_size != size || exp_seed != rand_seed || exp_rank != pretendRank) {
+      free(exp_buf);
+      exp_buf = safeMalloc(size * sizeof(uint64_t) + 1);
+      for (size_t i = 0; i < size; i++) {
+        uint64_t hi = (uint64_t) rand_r(&incompressible_seed) << 32;
+        uint64_t lo = (uint64_t) rand_r(&incompressible_seed);
+        exp_buf[i] = hi | lo;
+      }
+      exp_size = size;
+      exp_seed = rand_seed;
+      exp_rank = pretendRank;
+    }
+    for (size_t b = 0; b < size; b += 512, k++) {
+      size_t end = b + 512 < size ? b + 512 : size;
+      diff |= buffi[b] ^ (((uint32_t) item * k) | ((uint64_t) pretendRank) << 32);
+      for (size_t i = b + 1; i < end; i++)
+        diff |= buffi[i] ^ exp_buf[i];
+    }
+    if (diff)
+      error = 1;
+  }
+  for(size_t i=0; dataPacketType != DATA_INCOMPRESSIBLE && i < size; i++){
     uint64_t exp;
 
     switch(dataPacketType){
